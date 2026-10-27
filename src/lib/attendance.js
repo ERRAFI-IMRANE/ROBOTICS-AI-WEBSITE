@@ -1,3 +1,6 @@
+import { validateRegistration } from "./registration.js";
+import { withRequestTimeout } from "./requestTimeout.js";
+
 function unwrapRpc(result, fallback) {
   if (result.error) throw new Error(result.error.message || fallback);
   return result.data;
@@ -138,6 +141,70 @@ export async function saveAttendance(client, sessionId, records) {
       note: record.note || null,
     })),
   }), "Could not save attendance.");
+}
+
+export async function saveAttendanceRecord(client, sessionId, recordId, patch) {
+  const updateNote = Object.hasOwn(patch, "note");
+  const result = await withRequestTimeout(client.rpc("mark_attendance_record", {
+    p_session_id: sessionId,
+    p_record_id: recordId,
+    p_attendance_status: patch.attendance_status ?? null,
+    p_note: updateNote ? patch.note || null : null,
+    p_update_note: updateNote,
+  }), "Saving this participant");
+  if (result.error?.code === "PGRST202") {
+    throw new Error("Immediate attendance saving needs migration_attendance_member_autosave.sql. Run it in Supabase, then retry.");
+  }
+  const saved = unwrapRpc(result, "Could not save this participant.");
+  if (String(saved?.id) !== String(recordId) || String(saved?.session_id) !== String(sessionId)
+      || (patch.attendance_status !== undefined && saved.attendance_status !== patch.attendance_status)
+      || (updateNote && (saved.note || "") !== (patch.note || "").trim())) {
+    throw new Error("The attendance change was not confirmed. Refresh before retrying.");
+  }
+  return saved;
+}
+
+// Serialize writes to the same participant, while allowing different people to
+// save independently. Only the changed fields are sent, never a roster snapshot.
+export function createAttendanceWriter(client) {
+  const pending = new Map();
+  return {
+    hasPending: () => pending.size > 0,
+    save(sessionId, recordId, patch) {
+      const key = `${sessionId}:${recordId}`;
+      const previous = pending.get(key) || Promise.resolve();
+      const task = previous.catch(() => {}).then(() => saveAttendanceRecord(client, sessionId, recordId, patch));
+      pending.set(key, task);
+      const clear = () => { if (pending.get(key) === task) pending.delete(key); };
+      void task.then(clear, clear);
+      return task;
+    },
+    async flush() {
+      const results = await Promise.allSettled([...pending.values()]);
+      const failure = results.find((result) => result.status === "rejected");
+      if (failure) throw failure.reason;
+    },
+  };
+}
+
+export async function addAttendanceMember(client, sessionId, draft) {
+  if (Object.keys(validateRegistration(draft)).length) throw new Error("Check the member's contact and study details.");
+  const result = await withRequestTimeout(client.rpc("add_attendance_member", {
+    p_session_id: sessionId,
+    p_profile: {
+      full_name: draft.full_name.trim(), email: draft.email.trim().toLowerCase(), phone: draft.phone.trim(),
+      department: draft.department, filiere: draft.filiere, years_of_study: Number(draft.years_of_study),
+      message: draft.message.trim() || null,
+    },
+  }), "Adding this member");
+  if (result.error?.code === "PGRST202") {
+    throw new Error("Adding a member needs migration_attendance_member_autosave.sql. Run it in Supabase, then retry.");
+  }
+  const saved = unwrapRpc(result, "The member could not be added.");
+  if (!saved?.registration_id || !saved?.record_id || saved.status !== "accepted" || String(saved.session_id) !== String(sessionId)) {
+    throw new Error("Adding the member was not confirmed. Refresh the session before retrying.");
+  }
+  return saved;
 }
 
 async function adminAccessToken(client) {

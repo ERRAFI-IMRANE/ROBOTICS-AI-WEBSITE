@@ -51,3 +51,10 @@
 @media(max-width:760px){.admin-attendance-session-panel .admin-attendance-session-tools,.admin-attendance-session-panel .admin-attendance-session-list{grid-template-columns:minmax(0,1fr)}.admin-attendance-session-actions{width:100%;justify-content:stretch}.admin-attendance-session-actions button{flex:1;min-width:140px}}
 @media(max-width:440px){.admin-attendance-session-actions{display:grid;grid-template-columns:1fr}.admin-attendance-session-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){.admin-attendance-session-card,.admin-attendance-progress i,.admin-attendance-person{transition:none}}
+.admin-attendance-record-save { grid-column:1/-1; display:flex; align-items:center; justify-content:flex-end; gap:10px; font-size:11px; color:#64748b; }
+.admin-attendance-record-save.is-saved { color:#177a61; }
+.admin-attendance-record-save.is-error { justify-content:space-between; color:#b42318; padding:10px; border:1px solid #fecaca; background:#fff7f7; }
+.admin-attendance-record-save.is-error span { overflow-wrap:anywhere; }
+.admin-attendance-field-error { color:#b42318; font-size:12px; }
+.admin-attendance-member-hint { grid-column:1/-1; margin:0; padding:12px; border:1px solid #dce3ee; background:#f8fafc; color:#526078; font-size:12px; line-height:1.6; }
+@media(max-width:440px){.admin-attendance-record-save.is-error{align-items:stretch;flex-direction:column}}

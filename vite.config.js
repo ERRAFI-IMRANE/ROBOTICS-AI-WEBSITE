@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
+import { albumManifestPlugin } from './build/albumManifestPlugin.js'
 import deleteMedia from './api/storage/delete.js'
 import uploadMedia from './api/storage/upload.js'
 import instagramDashboard from './api/instagram/dashboard.js'
@@ -81,7 +82,7 @@ export default defineConfig(({ command, mode }) => {
   })
 
   return {
-    plugins: [react(), localStorageApi()],
+    plugins: [albumManifestPlugin(), react(), localStorageApi()],
     build: {
       chunkSizeWarningLimit: 1000,
       rollupOptions: {

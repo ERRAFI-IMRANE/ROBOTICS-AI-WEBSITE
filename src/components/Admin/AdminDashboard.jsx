@@ -190,7 +190,9 @@ export default function AdminDashboard({ onClose }) {
   const [passcode, setPasscode] = useState("");
   const [activeTab, setActiveTab] = useState(() => {
     if (typeof window === "undefined") return "overview";
-    return new URLSearchParams(window.location.search).get("adminTab") === "social_media" ? "social_media" : "overview";
+    if (new URLSearchParams(window.location.search).get("adminTab") === "social_media") return "social_media";
+    try { return window.sessionStorage.getItem("rai-admin-absence-active") === "true" ? "absence" : "overview"; }
+    catch { return "overview"; }
   });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
@@ -207,6 +209,13 @@ export default function AdminDashboard({ onClose }) {
   const preloadLockRef = useRef(false);
 
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+
+  useEffect(() => {
+    try {
+      if (activeTab === "absence") window.sessionStorage.setItem("rai-admin-absence-active", "true");
+      else window.sessionStorage.removeItem("rai-admin-absence-active");
+    } catch { /* Access is still checked against the authenticated admin permissions. */ }
+  }, [activeTab]);
 
   useEffect(() => {
     try { window.localStorage.setItem("rai-admin-sidebar-collapsed", String(sidebarCollapsed)); }

@@ -22,6 +22,7 @@ import {
   normalizeTeamRole,
 } from "../constants/teamPosts.js";
 import { ALBUM_PHOTOS, pickRandomAlbumPhotos } from "../data/albumPhotos.js";
+import { ALBUM_IMAGE_PATTERN } from "../../scripts/generateAlbumManifest.js";
 import {
   canReviewRegistration,
   completeRegistrationReview,
@@ -177,9 +178,9 @@ test("public team switching keeps rosters separate and never substitutes another
 
 test("album manifest includes every folder image and selects seven unique cards", () => {
   const files = readdirSync(new URL("../../public/album/", import.meta.url))
-    .filter((name) => /\.(?:jpe?g|png|webp)$/i.test(name))
+    .filter((name) => ALBUM_IMAGE_PATTERN.test(name))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  const manifestFiles = ALBUM_PHOTOS.map((photo) => photo.src.split("/").pop())
+  const manifestFiles = ALBUM_PHOTOS.map((photo) => decodeURIComponent(photo.src.split("/").pop()))
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const selection = pickRandomAlbumPhotos(7);
   assert.deepEqual(manifestFiles, files);

@@ -8,6 +8,7 @@ Run these files in the Supabase SQL editor, in this order:
 2. `supabase/migration_attendance_email_notifications.sql`.
 3. `supabase/migration_attendance_roster_overview.sql` (Team roster repair and removal of retired provider endpoints).
 4. `supabase/migration_member_attendance_policy.sql` (current three-absence member policy and removal of acceptance emails).
+5. `supabase/migration_attendance_member_autosave.sql` (admin enrollment and immediate per-participant saves).
 
 The second migration changes attendance to a presence-first workflow, creates the
 private Team email table, and creates the configurable admin-recipient table.
@@ -70,3 +71,27 @@ migration after applying the current policy.
 
 Failed or unconfigured email actions stay in the attendance audit and can be
 retried after the configuration is corrected.
+
+## 4. Immediate presence saving and admin enrollment
+
+Open a live session and use **+ Add member** to create an accepted registration for
+that session's season, even when public intake is closed. This is protected by the
+existing `absence` permission; public registration policies are unchanged. The
+operation writes only `registrations` and the selected session's `attendance_records`
+in one transaction. New members start unmarked and not interviewed. Existing accepted
+registrations with the same normalized email and season are reused without changing
+their details or presence. Pending/refused applications and Team profiles are not
+silently converted or duplicated. No historical attendance is invented.
+
+Each presence toggle now commits to Supabase separately. Wait for **Saved** before
+refreshing; **Saving** and failures are shown on the person, with **Retry save**.
+Different people can save independently, and rapid writes to one person are ordered.
+Notes save on leaving their input. Bulk Clear/Mark all also commit per participant.
+An in-flight or failed change warns before a browser reload; a confirmed mark does
+not require Save changes or closing the session. Session selection is restored from
+session storage, but presence data always reloads from Supabase, not browser storage.
+
+Only **Close & send emails** finalizes absence, runs the three-absence rule and sends
+notices. The single-record RPC rejects writes to closed sessions. No new Edge Function
+deployment or Gmail configuration is needed for these two additions; run migration 5
+and deploy the updated frontend.

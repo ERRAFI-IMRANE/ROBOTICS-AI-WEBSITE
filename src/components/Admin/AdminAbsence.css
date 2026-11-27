@@ -52,6 +52,10 @@
 @media(max-width:440px){.admin-attendance-session-actions{display:grid;grid-template-columns:1fr}.admin-attendance-session-actions button{width:100%}}
 @media(prefers-reduced-motion:reduce){.admin-attendance-session-card,.admin-attendance-progress i,.admin-attendance-person{transition:none}}
 .admin-attendance-record-save { grid-column:1/-1; display:flex; align-items:center; justify-content:flex-end; gap:10px; font-size:11px; color:#64748b; }
+.admin-attendance-game-entry { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:16px; padding:20px 24px; margin-bottom:20px; border:1px solid #bfdbfe; background:#eff6ff; }
+.admin-attendance-game-entry>div { display:grid; gap:4px; }
+.admin-attendance-game-entry strong { color:#152038; font-size:15px; }
+.admin-attendance-game-entry span { color:#526078; font-size:12px; line-height:1.6; }
 .admin-attendance-record-save.is-saved { color:#177a61; }
 .admin-attendance-record-save.is-error { justify-content:space-between; color:#b42318; padding:10px; border:1px solid #fecaca; background:#fff7f7; }
 .admin-attendance-record-save.is-error span { overflow-wrap:anywhere; }

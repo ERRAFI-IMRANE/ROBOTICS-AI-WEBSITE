@@ -17,6 +17,8 @@ import SiteLoader from "./components/common/SiteLoader";
 import AdminDashboard from "./components/Admin/AdminDashboard";
 import RegistrationPage from "./components/RegistrationPage/RegistrationPage";
 import DynamicFormPage from "./components/DynamicFormPage/DynamicFormPage";
+import TrueFalseGamePage from "./components/TrueFalseGame/TrueFalseGamePage";
+import { gameHostPath, getGameRoute } from "./lib/trueFalseGame";
 import { publicContent, supabase } from "./lib/supabaseClient";
 import { loadPublicWebsite } from "./lib/publicWorkspace";
 import { SpeedInsights } from "@vercel/speed-insights/react";
@@ -26,6 +28,8 @@ gsap.registerPlugin(ScrollTrigger);
 export default function App() {
   const [currentView, setCurrentView] = useState(() => {
     if (typeof window === "undefined") return "home";
+    const game = getGameRoute(window.location.pathname);
+    if (game) return game.view;
     const formMatch = window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i);
     if (formMatch) return "form";
     const hash = (window.location.hash || "").toLowerCase();
@@ -35,6 +39,7 @@ export default function App() {
     return "home";
   });
   const [formSlug, setFormSlug] = useState(() => window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i)?.[1]?.toLowerCase() || "");
+  const [gameRoute, setGameRoute] = useState(() => getGameRoute(window.location.pathname));
   const [websiteData, setWebsiteData] = useState(null);
   const [heroReady, setHeroReady] = useState(false);
   const [siteLoad, setSiteLoad] = useState(() => ({
@@ -102,12 +107,28 @@ export default function App() {
   const navigateTo = (view) => {
     // A query route must not override the next hash route or the return-home action.
     const url = new URL(window.location.href);
-    if (url.pathname.startsWith("/forms/")) url.pathname = "/";
+    if (url.pathname.startsWith("/forms/") || getGameRoute(url.pathname)) url.pathname = "/";
     url.searchParams.delete("view");
     url.hash = view === "home" ? "" : view;
     window.history.pushState(null, "", url.pathname + url.search + url.hash);
     setCurrentView(view);
+    setGameRoute(null);
     window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  const openSessionGame = (sessionId) => {
+    window.history.pushState(null, "", gameHostPath(sessionId));
+    setGameRoute({ view: "admin", sessionId });
+    setCurrentView("admin");
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  const returnToGameSession = () => {
+    try {
+      if (gameRoute?.sessionId) window.sessionStorage.setItem("rai_attendance_session", gameRoute.sessionId);
+      window.sessionStorage.setItem("rai-admin-absence-active", "true");
+    } catch { /* The route still works when browser storage is unavailable. */ }
+    navigateTo("admin");
   };
 
   useEffect(() => {
@@ -115,8 +136,12 @@ export default function App() {
       const hash = (window.location.hash || "").toLowerCase();
       const search = (window.location.search || "").toLowerCase();
       const formMatch = window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i);
+      const game = getGameRoute(window.location.pathname);
+      setGameRoute(game);
 
-      if (formMatch) {
+      if (game) {
+        setCurrentView(game.view);
+      } else if (formMatch) {
         setFormSlug(formMatch[1].toLowerCase());
         setCurrentView("form");
       } else if (hash === "#admin" || search.includes("view=admin")) {
@@ -291,11 +316,18 @@ export default function App() {
       {currentView === "admin" && (
         <div className="admin-app-wrapper">
           <AdminDashboard
+            gameSessionId={gameRoute?.sessionId || ""}
+            onOpenSessionGame={openSessionGame}
+            onExitSessionGame={returnToGameSession}
             onClose={() => {
               navigateTo("home");
             }}
           />
         </div>
+      )}
+
+      {currentView === "game" && gameRoute?.token && (
+        <TrueFalseGamePage key={gameRoute.token} token={gameRoute.token} onBack={() => navigateTo("home")} />
       )}
 
       {/* Dedicated Registration Page */}

@@ -7,6 +7,7 @@ import AdminSocialMedia from "./AdminSocialMedia";
 import AdminUsers from "./AdminUsers";
 import AdminForms from "./AdminForms";
 import AdminAbsence from "./AdminAbsence";
+import AdminTrueFalseGame from "./AdminTrueFalseGame";
 import AdminClubWear from "./AdminClubWear";
 import AdminSidebar from "./AdminSidebar";
 import AdminTopbarTools from "./AdminTopbarTools";
@@ -180,7 +181,7 @@ function AdminLoginScreen({
   );
 }
 
-export default function AdminDashboard({ onClose }) {
+export default function AdminDashboard({ onClose, gameSessionId = "", onOpenSessionGame, onExitSessionGame }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [adminUser, setAdminUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -189,6 +190,7 @@ export default function AdminDashboard({ onClose }) {
   const [email, setEmail] = useState("");
   const [passcode, setPasscode] = useState("");
   const [activeTab, setActiveTab] = useState(() => {
+    if (gameSessionId) return "absence";
     if (typeof window === "undefined") return "overview";
     if (new URLSearchParams(window.location.search).get("adminTab") === "social_media") return "social_media";
     try { return window.sessionStorage.getItem("rai-admin-absence-active") === "true" ? "absence" : "overview"; }
@@ -209,6 +211,10 @@ export default function AdminDashboard({ onClose }) {
   const preloadLockRef = useRef(false);
 
   const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
+
+  useEffect(() => {
+    if (gameSessionId) setActiveTab("absence");
+  }, [gameSessionId]);
 
   useEffect(() => {
     try {
@@ -375,7 +381,7 @@ export default function AdminDashboard({ onClose }) {
       }
       setPasscode("");
       setAdminUser(data.user);
-      setActiveTab(new URLSearchParams(window.location.search).get("adminTab") === "social_media" ? "social_media" : "overview");
+      setActiveTab(gameSessionId ? "absence" : new URLSearchParams(window.location.search).get("adminTab") === "social_media" ? "social_media" : "overview");
       setLoaderVisible(true);
       setLoadPhase("loading");
       setLoadProgress(20);
@@ -429,6 +435,7 @@ export default function AdminDashboard({ onClose }) {
   const current = visibleNavItems.find((item) => item.id === activeTab) || visibleNavItems[0] || NAV_ITEMS[0];
   const navigate = (id) => {
     if (!visibleNavItems.some((item) => item.id === id)) return;
+    if (gameSessionId) onExitSessionGame?.();
     setActiveTab(id);
     setMobileNavOpen(false);
     mainViewportRef.current?.scrollTo({ top: 0, behavior: "auto" });
@@ -464,7 +471,9 @@ export default function AdminDashboard({ onClose }) {
           <AdminErrorBoundary><AdminForms /></AdminErrorBoundary>
         </section>}
         {activeTab === "absence" && hasAdminPermission(adminUser, "absence") && <section className="admin-section-panel">
-          <AdminErrorBoundary><AdminAbsence /></AdminErrorBoundary>
+          <AdminErrorBoundary>{gameSessionId
+            ? <AdminTrueFalseGame key={gameSessionId} sessionId={gameSessionId} onBack={onExitSessionGame} />
+            : <AdminAbsence onOpenGame={onOpenSessionGame} />}</AdminErrorBoundary>
         </section>}
         {activeTab === "club_wear" && hasAdminPermission(adminUser, "club_wear") && <section className="admin-section-panel">
           <AdminErrorBoundary><AdminClubWear /></AdminErrorBoundary>

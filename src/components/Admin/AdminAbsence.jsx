@@ -46,7 +46,7 @@ function actionLabel(action) {
   return `Team attendance email · ${action.streak} absences`;
 }
 
-export default function AdminAbsence() {
+export default function AdminAbsence({ onOpenGame }) {
   const [workspace, setWorkspace] = useState({ sessions: [], actions: [], seasons: [], recipients: [] });
   const [selectedId, setSelectedId] = useState(() => {
     try { return window.sessionStorage.getItem("rai_attendance_session") || ""; } catch { return ""; }
@@ -314,6 +314,14 @@ export default function AdminAbsence() {
     }
   };
 
+  const openGame = async () => {
+    if (busy || writer.current.hasPending() || !detail?.session?.id) return;
+    try {
+      if (detail.session.status === "open") await persist({ quiet: true });
+      onOpenGame?.(detail.session.id);
+    } catch { /* Keep the attendance page open if a note or mark could not be saved. */ }
+  };
+
   const retry = async (action) => {
     if (busy) return;
     setBusy(true);
@@ -478,6 +486,7 @@ export default function AdminAbsence() {
         <article><span>Refused members</span><strong>{loading ? "—" : overview.refused}</strong><small>Recorded attendance removals</small></article>
       </section>}
       {selectedId && <div className="admin-attendance-back"><button type="button" className="btn-secondary" onClick={backToSessions} disabled={busy || detailLoading || hasSavingRecords}>← Back to sessions</button></div>}
+      {selectedId && !detailLoading && detail && <div className="admin-attendance-game-entry"><div><strong>True or False</strong><span>Pick a storyteller and share a live voting link with the room.</span></div><button type="button" className="btn-primary" disabled={busy || hasSavingRecords} onClick={openGame}>True or False</button></div>}
 
       <div className="admin-attendance-layout">
         {!selectedId && <aside className="admin-panel admin-attendance-session-panel" aria-label="Attendance sessions">

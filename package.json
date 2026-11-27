@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "pretest": "node scripts/generateAlbumManifest.js",
-    "test": "node --test src/lib/admin.test.js src/lib/adminUsers.test.js src/lib/teamPosts.test.js src/lib/registration.test.js src/lib/attendance.test.js server/attendance.test.js server/r2.test.js server/instagram.test.js server/tiktok.test.js server/registrationNotifications.test.js scripts/generateAlbumManifest.test.js",
+    "test": "node --test src/lib/admin.test.js src/lib/adminUsers.test.js src/lib/teamPosts.test.js src/lib/registration.test.js src/lib/attendance.test.js src/lib/trueFalseGame.test.js server/attendance.test.js server/r2.test.js server/instagram.test.js server/tiktok.test.js server/registrationNotifications.test.js scripts/generateAlbumManifest.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

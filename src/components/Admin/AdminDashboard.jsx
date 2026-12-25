@@ -6,6 +6,7 @@ import AdminMembers from "./AdminMembers";
 import AdminSocialMedia from "./AdminSocialMedia";
 import AdminUsers from "./AdminUsers";
 import AdminForms from "./AdminForms";
+import AdminVotes from "./AdminVotes";
 import AdminAbsence from "./AdminAbsence";
 import AdminTrueFalseGame from "./AdminTrueFalseGame";
 import AdminClubWear from "./AdminClubWear";
@@ -47,6 +48,7 @@ const NAV_ITEMS = [
   { id: "events", permission: "events", label: "Events", caption: "Club experiences", icon: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18" /></> },
   { id: "registrations", permission: "registrations", label: "Registrations", caption: "Review & intake", icon: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="m17 11 2 2 4-4" /></> },
   { id: "forms", permission: "forms", label: "Forms", caption: "Builder & responses", icon: <><path d="M5 3h11l3 3v15H5z" /><path d="M8 10h8M8 14h8M8 18h5M15 3v4h4" /></> },
+  { id: "votes", permission: "forms", label: "Votes", caption: "Polls & live results", icon: <><path d="M4 19h16" /><rect x="6" y="10" width="3" height="7" rx="0.5" /><rect x="10.5" y="5" width="3" height="12" rx="0.5" /><rect x="15" y="12" width="3" height="5" rx="0.5" /></> },
   { id: "absence", permission: "absence", label: "Absence", caption: "Sessions & warnings", icon: <><path d="M6 3h12v18H6z" /><path d="M9 8h6M9 12h3" /><path d="m14 16 2 2 4-5" /></> },
   { id: "club_wear", permission: "club_wear", label: "Club wear", caption: "Hoodies & T-shirts", icon: <><path d="m8 4-5 3 2.3 4L8 9.6V20h8V9.6l2.7 1.4L21 7l-5-3a5 5 0 0 1-8 0Z" /></> },
   { id: "social_media", permission: "social_media", label: "Social Media", caption: "Instagram & TikTok", icon: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" /></> },
@@ -364,7 +366,7 @@ export default function AdminDashboard({ onClose, gameSessionId = "", onOpenSess
   }, [adminUser, isAuthenticated]);
 
   useEffect(() => {
-    if (adminUser && !hasAdminPermission(adminUser, activeTab)) setActiveTab("overview");
+    if (adminUser && (activeTab === "votes" ? !hasAdminPermission(adminUser, "forms") : !hasAdminPermission(adminUser, activeTab))) setActiveTab("overview");
   }, [activeTab, adminUser]);
 
   const handleLoginSubmit = async (event) => {
@@ -469,6 +471,9 @@ export default function AdminDashboard({ onClose, gameSessionId = "", onOpenSess
         </section>}
         {activeTab === "forms" && hasAdminPermission(adminUser, "forms") && <section className="admin-section-panel">
           <AdminErrorBoundary><AdminForms /></AdminErrorBoundary>
+        </section>}
+        {activeTab === "votes" && hasAdminPermission(adminUser, "forms") && <section className="admin-section-panel">
+          <AdminErrorBoundary><AdminVotes /></AdminErrorBoundary>
         </section>}
         {activeTab === "absence" && hasAdminPermission(adminUser, "absence") && <section className="admin-section-panel">
           <AdminErrorBoundary>{gameSessionId

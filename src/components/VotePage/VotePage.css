@@ -1,0 +1,9 @@
+.vote-options-fieldset { border: 0; margin: 0; padding: 0; }
+.vote-choice-list { gap: 10px; }
+.vote-choice-card { min-height: 54px; padding: 14px 16px; transition: border-color 160ms ease, background-color 160ms ease; }
+.vote-choice-card span { font-size: 15px; font-weight: 500; }
+.vote-selection-error { display: block; margin-top: 10px; }
+.vote-closed-box { min-height: 180px; }
+.vote-closed-box h2 { margin: 0; color: #0f172a; font-size: 24px; }
+.reg-status-dot.is-closed { background: #c2410c; box-shadow: 0 0 0 4px rgba(194, 65, 12, 0.14); }
+.vote-recorded-box p { overflow-wrap: anywhere; }

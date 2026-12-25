@@ -17,6 +17,7 @@ import SiteLoader from "./components/common/SiteLoader";
 import AdminDashboard from "./components/Admin/AdminDashboard";
 import RegistrationPage from "./components/RegistrationPage/RegistrationPage";
 import DynamicFormPage from "./components/DynamicFormPage/DynamicFormPage";
+import VotePage from "./components/VotePage/VotePage";
 import TrueFalseGamePage from "./components/TrueFalseGame/TrueFalseGamePage";
 import { gameHostPath, getGameRoute } from "./lib/trueFalseGame";
 import { publicContent, supabase } from "./lib/supabaseClient";
@@ -32,6 +33,8 @@ export default function App() {
     if (game) return game.view;
     const formMatch = window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i);
     if (formMatch) return "form";
+    const voteMatch = window.location.pathname.match(/^\/votes\/([a-z0-9-]+)\/?$/i);
+    if (voteMatch) return "vote";
     const hash = (window.location.hash || "").toLowerCase();
     const search = (window.location.search || "").toLowerCase();
     if (hash === "#admin" || search.includes("view=admin")) return "admin";
@@ -39,6 +42,7 @@ export default function App() {
     return "home";
   });
   const [formSlug, setFormSlug] = useState(() => window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i)?.[1]?.toLowerCase() || "");
+  const [voteSlug, setVoteSlug] = useState(() => window.location.pathname.match(/^\/votes\/([a-z0-9-]+)\/?$/i)?.[1]?.toLowerCase() || "");
   const [gameRoute, setGameRoute] = useState(() => getGameRoute(window.location.pathname));
   const [websiteData, setWebsiteData] = useState(null);
   const [heroReady, setHeroReady] = useState(false);
@@ -107,7 +111,7 @@ export default function App() {
   const navigateTo = (view) => {
     // A query route must not override the next hash route or the return-home action.
     const url = new URL(window.location.href);
-    if (url.pathname.startsWith("/forms/") || getGameRoute(url.pathname)) url.pathname = "/";
+    if (url.pathname.startsWith("/forms/") || url.pathname.startsWith("/votes/") || getGameRoute(url.pathname)) url.pathname = "/";
     url.searchParams.delete("view");
     url.hash = view === "home" ? "" : view;
     window.history.pushState(null, "", url.pathname + url.search + url.hash);
@@ -136,6 +140,7 @@ export default function App() {
       const hash = (window.location.hash || "").toLowerCase();
       const search = (window.location.search || "").toLowerCase();
       const formMatch = window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i);
+      const voteMatch = window.location.pathname.match(/^\/votes\/([a-z0-9-]+)\/?$/i);
       const game = getGameRoute(window.location.pathname);
       setGameRoute(game);
 
@@ -144,6 +149,9 @@ export default function App() {
       } else if (formMatch) {
         setFormSlug(formMatch[1].toLowerCase());
         setCurrentView("form");
+      } else if (voteMatch) {
+        setVoteSlug(voteMatch[1].toLowerCase());
+        setCurrentView("vote");
       } else if (hash === "#admin" || search.includes("view=admin")) {
         setCurrentView("admin");
       } else if (hash === "#register" || hash === "#join" || hash === "#join-us" || search.includes("view=register")) {
@@ -343,6 +351,15 @@ export default function App() {
       {currentView === "form" && (
         <DynamicFormPage
           slug={formSlug}
+          onBack={() => navigateTo("home")}
+          onOpenAdmin={() => navigateTo("admin")}
+          onNavigateRegister={() => navigateTo("register")}
+        />
+      )}
+
+      {currentView === "vote" && (
+        <VotePage
+          slug={voteSlug}
           onBack={() => navigateTo("home")}
           onOpenAdmin={() => navigateTo("admin")}
           onNavigateRegister={() => navigateTo("register")}

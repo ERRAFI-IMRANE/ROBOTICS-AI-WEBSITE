@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Footer from "../Footer/Footer";
 import { NAV_GALLERY_COLUMN_ONE, NAV_GALLERY_COLUMN_TWO } from "../FullNavMenu/navigationGallery";
 import {
+  checkPollVoter,
   getOrCreateVoterToken,
   readLocalVote,
   readPublicPoll,
@@ -17,11 +18,16 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
   const [poll, setPoll] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [nameInput, setNameInput] = useState("");
+  const [checkingName, setCheckingName] = useState(false);
+  const [nameError, setNameError] = useState("");
+  const [verifiedVoter, setVerifiedVoter] = useState(null);
   const [selectedIds, setSelectedIds] = useState([]);
   const [selectionError, setSelectionError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [votedIds, setVotedIds] = useState(null);
   const [alreadyVoted, setAlreadyVoted] = useState(false);
+  const [justVoted, setJustVoted] = useState(false);
   const successRef = useRef(null);
   const [animateIn, setAnimateIn] = useState(false);
   const closeTimer = useRef(null);
@@ -55,18 +61,28 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
     let active = true;
     setLoading(true);
     setLoadError("");
-    const localVote = readLocalVote(slug);
-    if (localVote) {
-      setAlreadyVoted(true);
-      setVotedIds(localVote.optionIds);
-    } else {
-      setAlreadyVoted(false);
-      setVotedIds(null);
-    }
+    setNameInput("");
+    setNameError("");
+    setVerifiedVoter(null);
+    setSelectedIds([]);
+    setSelectionError("");
+    setJustVoted(false);
+    setAlreadyVoted(false);
+    setVotedIds(null);
+
     readPublicPoll(publicContent, slug)
       .then((data) => {
         if (!active) return;
         setPoll(data);
+        // Only use browser-level lock for open polls. Restricted polls always check
+        // the entered name against the database so shared phones still work per person.
+        if (data && !data.restrict_voters) {
+          const localVote = readLocalVote(slug);
+          if (localVote) {
+            setAlreadyVoted(true);
+            setVotedIds(localVote.optionIds);
+          }
+        }
       })
       .catch((error) => {
         if (active) setLoadError(error.message);
@@ -80,6 +96,57 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
   }, [slug]);
 
   const options = useMemo(() => poll?.poll_options || [], [poll]);
+  const hasAnyImage = useMemo(() => options.some((option) => Boolean(option.image_url)), [options]);
+
+  const handleCheckName = async (event) => {
+    event.preventDefault();
+    if (checkingName || !poll?.restrict_voters) return;
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      setNameError("Please enter your full name.");
+      return;
+    }
+    setCheckingName(true);
+    setNameError("");
+    setLoadError("");
+    try {
+      const result = await checkPollVoter(publicContent, slug, trimmed);
+      if (result?.status === "eligible") {
+        setVerifiedVoter({
+          rawInput: trimmed,
+          matchedName: result.matched_name || trimmed,
+        });
+        setSelectedIds([]);
+        setSelectionError("");
+      } else if (result?.status === "already_voted") {
+        setNameError(
+          result.matched_name
+            ? `${result.matched_name} has already voted in this poll.`
+            : "You have already voted in this poll.",
+        );
+      } else if (result?.status === "closed") {
+        setPoll((current) => (current ? { ...current, status: "closed" } : current));
+      } else {
+        setNameError(result?.message || "Your name was not found on the allowed voters list.");
+      }
+    } catch (error) {
+      setLoadError(error.message);
+    } finally {
+      setCheckingName(false);
+    }
+  };
+
+  const resetToNameCheck = () => {
+    setVerifiedVoter(null);
+    setNameInput("");
+    setNameError("");
+    setSelectedIds([]);
+    setSelectionError("");
+    setAlreadyVoted(false);
+    setJustVoted(false);
+    setVotedIds(null);
+    setLoadError("");
+  };
 
   const toggleOption = (optionId) => {
     setSelectionError("");
@@ -95,6 +162,10 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submitting || alreadyVoted || poll?.status !== "published") return;
+    if (poll.restrict_voters && !verifiedVoter) {
+      setNameError("Verify your name first before voting.");
+      return;
+    }
     if (!selectedIds.length) {
       setSelectionError(poll.allow_multiple ? "Select at least one choice." : "Select a choice to vote.");
       return;
@@ -103,15 +174,26 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
     setLoadError("");
     try {
       const voterToken = getOrCreateVoterToken(slug);
-      await submitPublicVote(publicContent, slug, selectedIds, voterToken);
-      saveLocalVote(slug, selectedIds);
+      await submitPublicVote(
+        publicContent,
+        slug,
+        selectedIds,
+        voterToken,
+        poll.restrict_voters ? verifiedVoter.rawInput : "",
+      );
+      if (!poll.restrict_voters) {
+        saveLocalVote(slug, selectedIds);
+      }
       setVotedIds(selectedIds);
+      setJustVoted(true);
       setAlreadyVoted(true);
       requestAnimationFrame(() => successRef.current?.focus());
     } catch (error) {
       if (String(error.message).toLowerCase().includes("already voted")) {
-        saveLocalVote(slug, selectedIds);
-        setAlreadyVoted(true);
+        if (!poll.restrict_voters) saveLocalVote(slug, selectedIds);
+        setVerifiedVoter(null);
+        setNameError("You have already voted in this poll.");
+        if (!poll.restrict_voters) setAlreadyVoted(true);
       } else {
         setLoadError(error.message);
       }
@@ -128,6 +210,7 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
   }, [votedIds, options]);
 
   const isClosed = poll?.status === "closed";
+  const needsNameCheck = Boolean(poll?.restrict_voters && !verifiedVoter && !alreadyVoted && !isClosed);
 
   return (
     <div className={`reg-nav-overlay ${animateIn ? "is-visible" : ""} dynamic-form-page vote-public-page`}>
@@ -178,7 +261,7 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
 
                 <div className="reg-season" role="status">
                   <span className={`reg-status-dot ${isClosed ? "is-closed" : "is-open"}`} />
-                  {alreadyVoted ? "Vote recorded" : isClosed ? "Voting closed" : "Voting open"}
+                  {alreadyVoted ? "Vote recorded" : isClosed ? "Voting closed" : needsNameCheck ? "Name verification" : "Voting open"}
                   <span className="reg-season-year">
                     {options.length} {options.length === 1 ? "choice" : "choices"}
                   </span>
@@ -187,15 +270,22 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                 {alreadyVoted ? (
                   <div className="reg-success vote-recorded-box" ref={successRef} tabIndex="-1" role="status">
                     <span className="reg-success-icon" aria-hidden="true">✓</span>
-                    <h2>Thank you for voting!</h2>
+                    <h2>{justVoted && verifiedVoter ? `Thank you, ${verifiedVoter.matchedName}!` : "Thank you for voting!"}</h2>
                     <p>
                       {chosenLabels.length
                         ? `Your vote for “${chosenLabels.join("”, “")}” has been saved.`
                         : "Your vote has already been recorded for this poll."}
                     </p>
-                    <button className="reg-retry" type="button" onClick={handleClose}>
-                      Return to website
-                    </button>
+                    <div className="vote-success-actions">
+                      {poll.restrict_voters && (
+                        <button className="reg-retry" type="button" onClick={resetToNameCheck}>
+                          Another voter? Check name
+                        </button>
+                      )}
+                      <button className="reg-retry" type="button" onClick={handleClose}>
+                        Return to website
+                      </button>
+                    </div>
                   </div>
                 ) : isClosed ? (
                   <div className="dynamic-form-message vote-closed-box" role="status">
@@ -205,25 +295,78 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                       Return to website
                     </button>
                   </div>
+                ) : needsNameCheck ? (
+                  <form className="reg-form vote-verify-form" onSubmit={handleCheckName} noValidate aria-busy={checkingName}>
+                    <p className="reg-form-hint">
+                      Only people on the attendance list can vote (one vote each). Enter your full name to continue.
+                    </p>
+                    <div className="reg-field reg-field-wide">
+                      <label htmlFor="vote-voter-name">Your full name</label>
+                      <input
+                        id="vote-voter-name"
+                        type="text"
+                        autoFocus
+                        autoComplete="name"
+                        maxLength="160"
+                        value={nameInput}
+                        disabled={checkingName}
+                        placeholder="e.g. Hamza Boudali"
+                        aria-invalid={Boolean(nameError)}
+                        aria-describedby={nameError ? "vote-voter-name-error" : undefined}
+                        onChange={(event) => {
+                          setNameInput(event.target.value);
+                          setNameError("");
+                        }}
+                      />
+                      {nameError && (
+                        <span id="vote-voter-name-error" className="reg-field-error" role="alert">
+                          {nameError}
+                        </span>
+                      )}
+                    </div>
+                    <button className="reg-submit" type="submit" disabled={checkingName}>
+                      <span>{checkingName ? "Checking name…" : "Verify & continue"}</span>
+                      <span aria-hidden="true">↗</span>
+                    </button>
+                    {loadError && <p className="reg-notice reg-submit-error" role="alert">{loadError}</p>}
+                  </form>
                 ) : (
                   <form className="reg-form dynamic-public-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
+                    {verifiedVoter && (
+                      <div className="vote-verified-banner">
+                        <span>Voting as <strong>{verifiedVoter.matchedName}</strong></span>
+                        <button type="button" onClick={resetToNameCheck} disabled={submitting}>
+                          Change name
+                        </button>
+                      </div>
+                    )}
                     <p className="reg-form-hint">
                       {poll.allow_multiple ? "You can select one or more choices." : "Choose one option below."}
                     </p>
                     <fieldset disabled={submitting} className="vote-options-fieldset">
                       <legend className="reg-sr-only">{poll.title} choices</legend>
-                      <div className="dynamic-choice-list vote-choice-list">
+                      <div className={`dynamic-choice-list vote-choice-list ${hasAnyImage ? "has-images" : ""}`}>
                         {options.map((option) => {
                           const checked = selectedIds.includes(option.id);
                           return (
-                            <label key={option.id} className={`vote-choice-card ${checked ? "is-selected" : ""}`}>
-                              <input
-                                type={poll.allow_multiple ? "checkbox" : "radio"}
-                                name={`poll-${poll.id}`}
-                                checked={checked}
-                                onChange={() => toggleOption(option.id)}
-                              />
-                              <span>{option.label}</span>
+                            <label
+                              key={option.id}
+                              className={`vote-choice-card ${checked ? "is-selected" : ""} ${option.image_url ? "has-image" : ""}`}
+                            >
+                              {option.image_url && (
+                                <div className="vote-choice-image">
+                                  <img src={option.image_url} alt={option.label} loading="lazy" />
+                                </div>
+                              )}
+                              <div className="vote-choice-row">
+                                <input
+                                  type={poll.allow_multiple ? "checkbox" : "radio"}
+                                  name={`poll-${poll.id}`}
+                                  checked={checked}
+                                  onChange={() => toggleOption(option.id)}
+                                />
+                                <span>{option.label}</span>
+                              </div>
                             </label>
                           );
                         })}

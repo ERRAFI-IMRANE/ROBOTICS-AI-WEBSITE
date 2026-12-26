@@ -1,3 +1,51 @@
+export const RAITHON_PRESENCE_VOTERS = [
+  "Hamza boudali",
+  "Roumaysae Messaoudi",
+  "Aya Arhzaouy",
+  "Maroua Saih",
+  "Fatima Ezzahra Lamghari",
+  "Khadija Rakit",
+  "Mouad Koudali",
+  "Elhassani Said",
+  "Ikram labtar",
+  "Halima Rafy",
+  "Abdellah aboumazi",
+  "Abdellah HASKAL",
+  "Adam kamal",
+  "Adjeoudei Igor Aba",
+  "Arhrib Salma",
+  "Aya abousalama",
+  "Bachiri jihane",
+  "Ben Brahim khadija",
+  "Fatima Ezzahra Kasmi",
+  "Fatimaezzahra moustarhfir",
+  "Grich Reda",
+  "Hajar Merouare",
+  "Ikram ait elarabi",
+  "Ikram iklane",
+  "Israa Belaktib",
+  "Khadija Ben dioues",
+  "Marwa Saat",
+  "Meryem ELKHBIZI",
+  "Mohamed Amine HESSAKI",
+  "Mohamed kamal elghazouani",
+  "Mounia Elkasimi",
+  "Najwa labrouqi",
+  "Nezha Labihi",
+  "Nouha Ennaime",
+  "Nouhaila bounoukhal",
+  "Oumaima Driouch",
+  "Qtayb Ismahane",
+  "Rim bannour",
+  "Salma Houdou",
+  "Sara aboumouslim",
+  "Taifi hind",
+  "Yasser Elhafidi",
+  "Yassine Belkhit",
+  "Youness Ennems",
+  "Ziyad Marjami",
+];
+
 export function pollSlug(value) {
   return String(value || "")
     .normalize("NFD")
@@ -8,30 +56,74 @@ export function pollSlug(value) {
     .slice(0, 80);
 }
 
-export function newPollOption(label = "") {
+export function newPollOption(label = "", image_url = "") {
   return {
     id: crypto.randomUUID(),
     label,
+    image_url,
   };
 }
 
-export function validatePollDraft(poll, options) {
+export function parseVoterListText(text) {
+  const seen = new Set();
+  const names = [];
+  String(text || "")
+    .split(/\r?\n/)
+    .forEach((rawLine) => {
+      // Strip common list prefixes like "11. ", "11) ", "- ", "* "
+      const cleaned = rawLine
+        .replace(/^\s*(?:\d+\s*[.)\-:]\s*|[-*•]\s*)/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+      if (cleaned.length < 2) return;
+      const key = cleaned.toLowerCase();
+      if (seen.has(key)) return;
+      seen.add(key);
+      names.push(cleaned);
+    });
+  return names;
+}
+
+export function validatePollOptionImageUrl(url) {
+  const trimmed = String(url || "").trim();
+  if (!trimmed) return "";
+  if (!/^(https?:\/\/|\/)/i.test(trimmed)) {
+    throw new Error("Choice image URL must start with https://, http://, or /.");
+  }
+  if (trimmed.length > 1000) {
+    throw new Error("Choice image URL is too long.");
+  }
+  return trimmed;
+}
+
+export function validatePollDraft(poll, options, allowedVotersText = "") {
   const title = String(poll?.title || "").trim();
   const slug = pollSlug(poll?.slug);
   const status = ["draft", "published", "closed"].includes(poll?.status) ? poll.status : "published";
+  const restrict_voters = poll?.restrict_voters === true;
+
   if (!title) throw new Error("Add a poll title.");
   if (!slug) throw new Error("Add a valid poll URL.");
   if (!Array.isArray(options) || options.length < 2) {
     throw new Error("Add at least two choices.");
   }
+
   const normalizedOptions = options.map((option) => {
     const label = String(option?.label || "").trim();
     if (!label) throw new Error("Every choice needs a label.");
+    const image_url = validatePollOptionImageUrl(option?.image_url);
     return {
       id: option?.id || crypto.randomUUID(),
       label,
+      image_url,
     };
   });
+
+  const allowed_voters = parseVoterListText(allowedVotersText);
+  if (restrict_voters && allowed_voters.length === 0) {
+    throw new Error("Add at least one allowed voter name (or turn off voter restriction).");
+  }
+
   return {
     poll: {
       ...poll,
@@ -40,8 +132,10 @@ export function validatePollDraft(poll, options) {
       description: String(poll?.description || "").trim(),
       status,
       allow_multiple: poll?.allow_multiple === true,
+      restrict_voters,
     },
     options: normalizedOptions,
+    allowed_voters,
   };
 }
 
@@ -68,6 +162,7 @@ export function computePollResults(options, votes) {
     return {
       id: option.id,
       label: option.label,
+      image_url: option.image_url || "",
       count,
       percent,
       isLeader: maxVotes > 0 && count === maxVotes,
@@ -105,11 +200,11 @@ export function readLocalVote(slug) {
   }
 }
 
-export function saveLocalVote(slug, optionIds) {
+export function saveLocalVote(slug, optionIds, voterName = "") {
   try {
     window.localStorage.setItem(
       `rai-poll-voted-${slug}`,
-      JSON.stringify({ optionIds, votedAt: new Date().toISOString() }),
+      JSON.stringify({ optionIds, voterName, votedAt: new Date().toISOString() }),
     );
   } catch {
     /* Duplicate votes are still enforced on the server. */
@@ -118,11 +213,22 @@ export function saveLocalVote(slug, optionIds) {
 
 const readCount = (value) => (Array.isArray(value) ? Number(value[0]?.count || 0) : Number(value || 0));
 
-const missingMigrationError = (error) => (
-  error?.code === "PGRST202" || error?.code === "42P01" || error?.code === "PGRST205"
-    ? new Error("Run supabase/migration_polls.sql in Supabase SQL Editor first.")
-    : new Error(error?.message || "Poll request failed.")
-);
+const missingMigrationError = (error) => {
+  const msg = String(error?.message || "");
+  if (
+    error?.code === "PGRST202"
+    || error?.code === "42P01"
+    || error?.code === "42703"
+    || error?.code === "PGRST205"
+    || msg.includes("poll_allowed_voters")
+    || msg.includes("image_url")
+    || msg.includes("restrict_voters")
+    || msg.includes("check_poll_voter")
+  ) {
+    return new Error("Run supabase/migration_polls_images_and_voters.sql in Supabase SQL Editor first.");
+  }
+  return new Error(msg || "Poll request failed.");
+};
 
 export async function listAdminPolls(client) {
   const { data, error } = await client
@@ -138,17 +244,23 @@ export async function listAdminPolls(client) {
 }
 
 export async function readAdminPoll(client, pollId) {
-  const [pollResult, optionsResult] = await Promise.all([
+  const [pollResult, optionsResult, votersResult] = await Promise.all([
     client.from("polls").select("*").eq("id", pollId).single(),
     client.from("poll_options").select("*").eq("poll_id", pollId).order("position"),
+    client.from("poll_allowed_voters").select("id,full_name,created_at").eq("poll_id", pollId).order("full_name"),
   ]);
   if (pollResult.error) throw missingMigrationError(pollResult.error);
   if (optionsResult.error) throw missingMigrationError(optionsResult.error);
-  return { poll: pollResult.data, options: optionsResult.data || [] };
+  if (votersResult.error) throw missingMigrationError(votersResult.error);
+  return {
+    poll: pollResult.data,
+    options: (optionsResult.data || []).map((opt) => ({ ...opt, image_url: opt.image_url || "" })),
+    allowedVoters: votersResult.data || [],
+  };
 }
 
-export async function saveAdminPoll(client, poll, options) {
-  const clean = validatePollDraft(poll, options);
+export async function saveAdminPoll(client, poll, options, allowedVotersText = "") {
+  const clean = validatePollDraft(poll, options, allowedVotersText);
   const { data, error } = await client.rpc("save_admin_poll", {
     p_poll_id: clean.poll.id || null,
     p_slug: clean.poll.slug,
@@ -157,6 +269,8 @@ export async function saveAdminPoll(client, poll, options) {
     p_status: clean.poll.status,
     p_allow_multiple: clean.poll.allow_multiple,
     p_options: clean.options,
+    p_restrict_voters: clean.poll.restrict_voters,
+    p_allowed_voters: clean.allowed_voters,
   });
   if (error) throw missingMigrationError(error);
   if (!data?.id) throw new Error("Supabase did not confirm the saved poll.");
@@ -184,7 +298,7 @@ export async function deleteAdminPoll(client, pollId) {
 export async function listPollVotes(client, pollId) {
   const { data, error } = await client
     .from("poll_votes")
-    .select("id,option_ids,voted_at")
+    .select("id,option_ids,allowed_voter_id,voter_name,voted_at")
     .eq("poll_id", pollId)
     .order("voted_at", { ascending: false });
   if (error) throw missingMigrationError(error);
@@ -194,7 +308,7 @@ export async function listPollVotes(client, pollId) {
 export async function readPublicPoll(client, slug) {
   const { data, error } = await client
     .from("polls")
-    .select("id,slug,title,description,status,allow_multiple,poll_options(id,label,position)")
+    .select("id,slug,title,description,status,allow_multiple,restrict_voters,poll_options(id,label,image_url,position)")
     .eq("slug", slug)
     .in("status", ["published", "closed"])
     .maybeSingle();
@@ -202,17 +316,31 @@ export async function readPublicPoll(client, slug) {
   if (!data) return null;
   return {
     ...data,
-    poll_options: [...(data.poll_options || [])].sort((a, b) => a.position - b.position),
+    poll_options: [...(data.poll_options || [])]
+      .map((opt) => ({ ...opt, image_url: opt.image_url || "" }))
+      .sort((a, b) => a.position - b.position),
   };
 }
 
-export async function submitPublicVote(client, slug, optionIds, voterToken) {
+export async function checkPollVoter(client, slug, name) {
+  const trimmed = String(name || "").trim();
+  if (!trimmed) throw new Error("Enter your full name first.");
+  const { data, error } = await client.rpc("check_poll_voter", {
+    p_slug: slug,
+    p_name: trimmed,
+  });
+  if (error) throw missingMigrationError(error);
+  return data;
+}
+
+export async function submitPublicVote(client, slug, optionIds, voterToken, voterName = "") {
   const cleanIds = [...new Set((optionIds || []).filter(Boolean))];
   if (!cleanIds.length) throw new Error("Select a choice before voting.");
   const { data, error } = await client.rpc("submit_public_vote", {
     p_slug: slug,
     p_option_ids: cleanIds,
     p_voter_token: voterToken,
+    p_voter_name: String(voterName || "").trim(),
   });
   if (error) throw missingMigrationError(error);
   if (!data) throw new Error("Supabase did not confirm your vote.");

@@ -5,12 +5,15 @@ import {
   listAdminPolls,
   listPollVotes,
   newPollOption,
+  parseVoterListText,
   pollSlug,
+  RAITHON_PRESENCE_VOTERS,
   readAdminPoll,
   saveAdminPoll,
   updateAdminPollStatus,
   validatePollDraft,
 } from "../../lib/polls";
+import { uploadMedia } from "../../lib/mediaStorage";
 import { supabase } from "../../lib/supabaseClient";
 import { AdminConfirmDialog, AdminToast } from "./AdminActionFeedback";
 import { useAdminToast } from "./useAdminToast";
@@ -23,15 +26,131 @@ const emptyPoll = () => ({
   description: "",
   status: "published",
   allow_multiple: false,
+  restrict_voters: false,
 });
 
 const publicPollUrl = (slug) => `${window.location.origin}/votes/${slug}`;
 
-function PollEditor({ initial, busy, onClose, onSave }) {
+function PollOptionRow({
+  option,
+  index,
+  total,
+  uploading,
+  onLabelChange,
+  onImageUrlChange,
+  onUploadFile,
+  onMove,
+  onRemove,
+}) {
+  const fileRef = useRef(null);
+
+  return (
+    <div className="admin-poll-option-card">
+      <div className="admin-poll-option-row">
+        <span className="admin-poll-option-index">{index + 1}</span>
+        <input
+          className="form-text-input"
+          value={option.label}
+          maxLength="200"
+          placeholder={`Choice ${index + 1}`}
+          aria-label={`Choice ${index + 1}`}
+          onChange={(event) => onLabelChange(index, event.target.value)}
+        />
+        <div className="admin-poll-option-controls">
+          <button
+            type="button"
+            onClick={() => onMove(index, -1)}
+            disabled={index === 0}
+            aria-label={`Move choice ${index + 1} up`}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            onClick={() => onMove(index, 1)}
+            disabled={index === total - 1}
+            aria-label={`Move choice ${index + 1} down`}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            className="is-remove"
+            onClick={() => onRemove(index)}
+            disabled={total <= 2}
+            aria-label={`Remove choice ${index + 1}`}
+          >
+            ×
+          </button>
+        </div>
+      </div>
+
+      <div className="admin-poll-option-image">
+        {option.image_url ? (
+          <div className="admin-poll-option-thumb">
+            <img src={option.image_url} alt={option.label || `Choice ${index + 1}`} />
+          </div>
+        ) : (
+          <div className="admin-poll-option-thumb is-empty" aria-hidden="true">No img</div>
+        )}
+
+        <input
+          className="form-text-input admin-poll-image-url"
+          value={option.image_url || ""}
+          maxLength="1000"
+          placeholder="Optional image URL (https://...) or upload →"
+          aria-label={`Image URL for choice ${index + 1}`}
+          onChange={(event) => onImageUrlChange(index, event.target.value)}
+        />
+
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) onUploadFile(index, file);
+          }}
+        />
+
+        <button
+          type="button"
+          className="btn-secondary admin-poll-upload-btn"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+        >
+          {uploading ? "Uploading…" : option.image_url ? "Replace" : "Upload img"}
+        </button>
+
+        {option.image_url && (
+          <button
+            type="button"
+            className="btn-secondary btn-danger admin-poll-clear-img-btn"
+            disabled={uploading}
+            onClick={() => onImageUrlChange(index, "")}
+            aria-label={`Remove image for choice ${index + 1}`}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PollEditor({ initial, busy, onClose, onSave, showToast }) {
   const [poll, setPoll] = useState(initial.poll);
   const [options, setOptions] = useState(initial.options);
+  const [allowedVotersText, setAllowedVotersText] = useState(
+    (initial.allowedVoters || []).map((v) => v.full_name).join("\n"),
+  );
+  const [uploadingIndex, setUploadingIndex] = useState(null);
   const [error, setError] = useState("");
   const slugEdited = useRef(Boolean(initial.poll.slug));
+
+  const parsedVoterCount = useMemo(() => parseVoterListText(allowedVotersText).length, [allowedVotersText]);
 
   const setTitle = (title) => {
     setPoll((current) => ({
@@ -41,8 +160,8 @@ function PollEditor({ initial, busy, onClose, onSave }) {
     }));
   };
 
-  const updateOption = (index, label) => {
-    setOptions((current) => current.map((item, i) => (i === index ? { ...item, label } : item)));
+  const updateOption = (index, patch) => {
+    setOptions((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
   const moveOption = (index, direction) => {
@@ -62,11 +181,36 @@ function PollEditor({ initial, busy, onClose, onSave }) {
     setOptions((current) => [...current, newPollOption("")]);
   };
 
+  const handleUploadImage = async (index, file) => {
+    setUploadingIndex(index);
+    setError("");
+    try {
+      const uploaded = await uploadMedia(supabase, file, "PHOTOS");
+      if (!uploaded?.url) throw new Error("Upload succeeded but returned no image URL.");
+      updateOption(index, { image_url: uploaded.url });
+      showToast?.("Choice image uploaded.");
+    } catch (uploadError) {
+      setError(uploadError.message || "Could not upload image. You can also paste an image URL.");
+    } finally {
+      setUploadingIndex(null);
+    }
+  };
+
+  const loadRaithonList = () => {
+    setPoll((current) => ({ ...current, restrict_voters: true }));
+    setAllowedVotersText(RAITHON_PRESENCE_VOTERS.join("\n"));
+    showToast?.(`Loaded ${RAITHON_PRESENCE_VOTERS.length} RAITHON voters.`);
+  };
+
   const save = async (event) => {
     event.preventDefault();
     setError("");
+    if (uploadingIndex !== null) {
+      setError("Wait for the image upload to finish before saving.");
+      return;
+    }
     try {
-      await onSave(poll, options);
+      await onSave(poll, options, allowedVotersText);
     } catch (saveError) {
       setError(saveError.message);
     }
@@ -77,7 +221,7 @@ function PollEditor({ initial, busy, onClose, onSave }) {
       className="admin-form-editor-overlay"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !busy) onClose();
+        if (event.target === event.currentTarget && !busy && uploadingIndex === null) onClose();
       }}
     >
       <form
@@ -90,9 +234,9 @@ function PollEditor({ initial, busy, onClose, onSave }) {
         <header>
           <div>
             <h2 id="admin-poll-editor-title">{poll.id ? "Edit poll" : "Create a poll"}</h2>
-            <p>Write your question, add choices, and share the generated link with friends.</p>
+            <p>Add choices with optional images, optionally restrict voters by name, and share the link.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={busy} aria-label="Close poll editor">×</button>
+          <button type="button" onClick={onClose} disabled={busy || uploadingIndex !== null} aria-label="Close poll editor">×</button>
         </header>
 
         <div className="admin-form-editor-scroll">
@@ -105,7 +249,7 @@ function PollEditor({ initial, busy, onClose, onSave }) {
                 maxLength="160"
                 autoFocus
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder="Where should we hold the next workshop?"
+                placeholder="Vote for your favorite project"
               />
             </label>
             <label>
@@ -160,8 +304,8 @@ function PollEditor({ initial, busy, onClose, onSave }) {
 
           <div className="admin-form-question-heading">
             <div>
-              <h3>Choices</h3>
-              <p>{options.length} choice{options.length === 1 ? "" : "s"} · minimum 2</p>
+              <h3>Choices &amp; images</h3>
+              <p>{options.length} choice{options.length === 1 ? "" : "s"} · minimum 2 · optional image per choice</p>
             </div>
             <button type="button" className="btn-secondary" onClick={addOption} disabled={options.length >= 50}>
               + Add choice
@@ -170,53 +314,65 @@ function PollEditor({ initial, busy, onClose, onSave }) {
 
           <div className="admin-poll-options-list">
             {options.map((option, index) => (
-              <div className="admin-poll-option-row" key={option.id}>
-                <span className="admin-poll-option-index">{index + 1}</span>
-                <input
-                  className="form-text-input"
-                  value={option.label}
-                  maxLength="200"
-                  placeholder={`Choice ${index + 1}`}
-                  aria-label={`Choice ${index + 1}`}
-                  onChange={(event) => updateOption(index, event.target.value)}
-                />
-                <div className="admin-poll-option-controls">
-                  <button
-                    type="button"
-                    onClick={() => moveOption(index, -1)}
-                    disabled={index === 0}
-                    aria-label={`Move choice ${index + 1} up`}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => moveOption(index, 1)}
-                    disabled={index === options.length - 1}
-                    aria-label={`Move choice ${index + 1} down`}
-                  >
-                    ↓
-                  </button>
-                  <button
-                    type="button"
-                    className="is-remove"
-                    onClick={() => removeOption(index)}
-                    disabled={options.length <= 2}
-                    aria-label={`Remove choice ${index + 1}`}
-                  >
-                    ×
-                  </button>
-                </div>
-              </div>
+              <PollOptionRow
+                key={option.id}
+                option={option}
+                index={index}
+                total={options.length}
+                uploading={uploadingIndex === index}
+                onLabelChange={(i, label) => updateOption(i, { label })}
+                onImageUrlChange={(i, image_url) => updateOption(i, { image_url })}
+                onUploadFile={handleUploadImage}
+                onMove={moveOption}
+                onRemove={removeOption}
+              />
             ))}
           </div>
+
+          <section className="admin-poll-voters-section">
+            <div className="admin-poll-voters-header">
+              <label className="admin-poll-voters-toggle">
+                <input
+                  type="checkbox"
+                  checked={poll.restrict_voters === true}
+                  onChange={(event) => setPoll((current) => ({ ...current, restrict_voters: event.target.checked }))}
+                />
+                <span>
+                  <strong>Restrict to allowed voters list</strong>
+                  <small>Voters must enter their name; each person can vote only once (flexible matching).</small>
+                </span>
+              </label>
+              <button type="button" className="btn-secondary" onClick={loadRaithonList}>
+                + Load RAITHON list ({RAITHON_PRESENCE_VOTERS.length})
+              </button>
+            </div>
+
+            {poll.restrict_voters && (
+              <div className="admin-poll-voters-body">
+                <div className="admin-poll-voters-meta">
+                  <span>One full name per line (numbering like &quot;11. &quot; is removed automatically).</span>
+                  <strong>{parsedVoterCount} voter{parsedVoterCount === 1 ? "" : "s"}</strong>
+                </div>
+                <textarea
+                  className="form-text-input admin-poll-voters-textarea"
+                  rows="8"
+                  value={allowedVotersText}
+                  onChange={(event) => setAllowedVotersText(event.target.value)}
+                  placeholder={"Hamza boudali\nRoumaysae Messaoudi\n..."}
+                />
+                <p className="admin-poll-voters-hint">
+                  Matches names regardless of capitalization, accents, spaces, word order (e.g. &quot;Boudali Hamza&quot;), compound prefixes (El / Ben / Abou / Ait / Fatima Ezzahra), or minor typos. Once someone votes, their name cannot vote again on any device.
+                </p>
+              </div>
+            )}
+          </section>
 
           {error && <p className="admin-inline-error" role="alert">{error}</p>}
         </div>
 
         <footer>
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-          <button type="submit" className="btn-primary" disabled={busy}>
+          <button type="button" className="btn-secondary" onClick={onClose} disabled={busy || uploadingIndex !== null}>Cancel</button>
+          <button type="submit" className="btn-primary" disabled={busy || uploadingIndex !== null}>
             {busy ? "Saving…" : poll.id ? "Save poll" : "Create poll"}
           </button>
         </footer>
@@ -228,6 +384,7 @@ function PollEditor({ initial, busy, onClose, onSave }) {
 function PollResultsView({
   poll,
   options,
+  allowedVoters = [],
   votes,
   loading,
   busy,
@@ -238,6 +395,15 @@ function PollResultsView({
 }) {
   const results = useMemo(() => computePollResults(options, votes), [options, votes]);
   const leaders = results.rows.filter((row) => row.isLeader);
+
+  const votedIds = useMemo(
+    () => new Set((votes || []).map((vote) => vote.allowed_voter_id).filter(Boolean).map(String)),
+    [votes],
+  );
+  const remainingVoters = useMemo(
+    () => (allowedVoters || []).filter((voter) => !votedIds.has(String(voter.id))),
+    [allowedVoters, votedIds],
+  );
 
   return (
     <div className="admin-tab-content admin-forms-page admin-votes-page">
@@ -273,8 +439,12 @@ function PollResultsView({
 
       <div className="admin-form-stats">
         <span>
-          <strong>{results.totalVoters}</strong>
-          Total vote{results.totalVoters === 1 ? "" : "s"}
+          <strong>
+            {poll.restrict_voters && allowedVoters.length > 0
+              ? `${results.totalVoters} / ${allowedVoters.length}`
+              : results.totalVoters}
+          </strong>
+          {poll.restrict_voters ? "Voters participated" : `Total vote${results.totalVoters === 1 ? "" : "s"}`}
         </span>
         <span>
           <strong>{options.length}</strong>
@@ -312,18 +482,25 @@ function PollResultsView({
 
             <div className="admin-poll-bars">
               {results.rows.map((row) => (
-                <div className={`admin-poll-bar-item ${row.isLeader ? "is-leader" : ""}`} key={row.id}>
-                  <div className="admin-poll-bar-meta">
-                    <span className="admin-poll-bar-label">
-                      {row.label}
-                      {row.isLeader && <em>Leading</em>}
-                    </span>
-                    <span className="admin-poll-bar-count">
-                      <strong>{row.count}</strong> vote{row.count === 1 ? "" : "s"} ({row.percent}%)
-                    </span>
-                  </div>
-                  <div className="admin-poll-bar-track" role="progressbar" aria-valuenow={row.percent} aria-valuemin="0" aria-valuemax="100" aria-label={`${row.label}: ${row.percent}%`}>
-                    <div className="admin-poll-bar-fill" style={{ width: `${row.percent}%` }} />
+                <div className={`admin-poll-bar-item ${row.isLeader ? "is-leader" : ""} ${row.image_url ? "has-image" : ""}`} key={row.id}>
+                  {row.image_url && (
+                    <div className="admin-poll-result-thumb">
+                      <img src={row.image_url} alt={row.label} />
+                    </div>
+                  )}
+                  <div className="admin-poll-bar-content">
+                    <div className="admin-poll-bar-meta">
+                      <span className="admin-poll-bar-label">
+                        {row.label}
+                        {row.isLeader && <em>Leading</em>}
+                      </span>
+                      <span className="admin-poll-bar-count">
+                        <strong>{row.count}</strong> vote{row.count === 1 ? "" : "s"} ({row.percent}%)
+                      </span>
+                    </div>
+                    <div className="admin-poll-bar-track" role="progressbar" aria-valuenow={row.percent} aria-valuemin="0" aria-valuemax="100" aria-label={`${row.label}: ${row.percent}%`}>
+                      <div className="admin-poll-bar-fill" style={{ width: `${row.percent}%` }} />
+                    </div>
                   </div>
                 </div>
               ))}
@@ -331,16 +508,16 @@ function PollResultsView({
           </section>
 
           {votes.length > 0 && (
-            <section className="admin-panel admin-poll-activity" aria-label="Recent votes">
-              <h3>Recent votes</h3>
+            <section className="admin-panel admin-poll-activity" aria-label="Votes cast">
+              <h3>{poll.restrict_voters ? `People who voted (${votes.length})` : "Recent votes"}</h3>
               <ul>
-                {votes.slice(0, 15).map((vote, index) => {
+                {votes.map((vote, index) => {
                   const chosenLabels = (vote.option_ids || [])
                     .map((id) => options.find((opt) => String(opt.id) === String(id))?.label || "Removed choice")
                     .join(", ");
                   return (
                     <li key={vote.id}>
-                      <strong>Vote #{votes.length - index}</strong>
+                      <strong>{vote.voter_name || `Vote #${votes.length - index}`}</strong>
                       <span>{chosenLabels}</span>
                       <time dateTime={vote.voted_at}>{new Date(vote.voted_at).toLocaleString()}</time>
                     </li>
@@ -348,6 +525,17 @@ function PollResultsView({
                 })}
               </ul>
             </section>
+          )}
+
+          {poll.restrict_voters && remainingVoters.length > 0 && (
+            <details className="admin-panel admin-poll-remaining">
+              <summary>Not voted yet ({remainingVoters.length})</summary>
+              <ul>
+                {remainingVoters.map((voter) => (
+                  <li key={voter.id}>{voter.full_name}</li>
+                ))}
+              </ul>
+            </details>
           )}
         </>
       )}
@@ -383,17 +571,16 @@ export default function AdminVotes() {
 
   const loadResults = useCallback(async (poll) => {
     try {
-      const [{ poll: freshPoll, options }, votes] = await Promise.all([
+      const [{ poll: freshPoll, options, allowedVoters }, votes] = await Promise.all([
         readAdminPoll(supabase, poll.id),
         listPollVotes(supabase, poll.id),
       ]);
-      setResultsView({ poll: freshPoll, options, votes, loading: false });
+      setResultsView({ poll: freshPoll, options, allowedVoters, votes, loading: false });
     } catch (err) {
       showToast(err.message, "error");
     }
   }, [showToast]);
 
-  // Live updates when new votes arrive
   useEffect(() => {
     const channel = supabase
       .channel("admin-votes-live")
@@ -428,10 +615,10 @@ export default function AdminVotes() {
     }
   };
 
-  const persist = async (poll, options) => {
+  const persist = async (poll, options, allowedVotersText) => {
     setBusy(true);
     try {
-      const saved = await saveAdminPoll(supabase, poll, options);
+      const saved = await saveAdminPoll(supabase, poll, options, allowedVotersText);
       setEditor(null);
       showToast(saved.status === "published" ? "Poll saved and ready to share!" : "Poll saved successfully.");
       await load();
@@ -442,26 +629,29 @@ export default function AdminVotes() {
     }
   };
 
-  const requestSave = async (poll, options) => {
-    const clean = validatePollDraft(poll, options);
+  const requestSave = async (poll, options, allowedVotersText) => {
+    const clean = validatePollDraft(poll, options, allowedVotersText);
+    const voterSummary = clean.poll.restrict_voters
+      ? ` Only the ${clean.allowed_voters.length} listed voters can vote once.`
+      : "";
     setConfirmation({
       title: clean.poll.id ? "Save these poll changes?" : "Create this poll?",
-      message: clean.poll.status === "published"
+      message: (clean.poll.status === "published"
         ? `“${clean.poll.title}” will be live at /votes/${clean.poll.slug}.`
-        : `“${clean.poll.title}” will be saved as ${clean.poll.status}.`,
+        : `“${clean.poll.title}” will be saved as ${clean.poll.status}.`) + voterSummary,
       confirmLabel: clean.poll.id ? "Save poll" : "Create poll",
-      action: () => persist(clean.poll, clean.options),
+      action: () => persist(clean.poll, clean.options, allowedVotersText),
     });
   };
 
   const openResults = async (poll) => {
-    setResultsView({ poll, options: [], votes: [], loading: true });
+    setResultsView({ poll, options: [], allowedVoters: [], votes: [], loading: true });
     try {
-      const [{ poll: freshPoll, options }, votes] = await Promise.all([
+      const [{ poll: freshPoll, options, allowedVoters }, votes] = await Promise.all([
         readAdminPoll(supabase, poll.id),
         listPollVotes(supabase, poll.id),
       ]);
-      setResultsView({ poll: freshPoll, options, votes, loading: false });
+      setResultsView({ poll: freshPoll, options, allowedVoters, votes, loading: false });
     } catch (err) {
       setResultsView(null);
       showToast(err.message, "error");
@@ -535,7 +725,7 @@ export default function AdminVotes() {
       <div className="admin-view-header">
         <div>
           <h1 className="admin-page-title">Votes</h1>
-          <p className="admin-page-desc">Create polls with custom choices, share the link, and see live results here.</p>
+          <p className="admin-page-desc">Create polls with images and optional voter lists, share the link, and see live results here.</p>
         </div>
         <div className="admin-header-actions">
           <button className="btn-secondary" type="button" onClick={load} disabled={loading || busy}>
@@ -544,7 +734,11 @@ export default function AdminVotes() {
           <button
             className="btn-primary"
             type="button"
-            onClick={() => setEditor({ poll: emptyPoll(), options: [newPollOption(""), newPollOption("")] })}
+            onClick={() => setEditor({
+              poll: emptyPoll(),
+              options: [newPollOption(""), newPollOption("")],
+              allowedVoters: [],
+            })}
             disabled={busy}
           >
             + Create poll
@@ -571,7 +765,10 @@ export default function AdminVotes() {
             <article className="admin-panel admin-form-card" key={poll.id}>
               <header>
                 <span className={`admin-form-status is-${poll.status}`}>{poll.status}</span>
-                <span>{poll.option_count} choices · {poll.allow_multiple ? "Multiple" : "Single"}</span>
+                <span>
+                  {poll.option_count} choices · {poll.allow_multiple ? "Multiple" : "Single"}
+                  {poll.restrict_voters ? " · Voter list" : ""}
+                </span>
               </header>
               <h2>{poll.title}</h2>
               <p>{poll.description || "No description added."}</p>
@@ -614,7 +811,7 @@ export default function AdminVotes() {
 
         {!loading && !polls.length && (
           <div className="admin-panel admin-empty-state">
-            No polls yet. Create your first poll, add your choices, and share the link with your friends.
+            No polls yet. Create your first poll, add choices with images, and share the link.
           </div>
         )}
       </div>
@@ -625,6 +822,7 @@ export default function AdminVotes() {
           busy={busy}
           onClose={() => !busy && setEditor(null)}
           onSave={requestSave}
+          showToast={showToast}
         />
       )}
 

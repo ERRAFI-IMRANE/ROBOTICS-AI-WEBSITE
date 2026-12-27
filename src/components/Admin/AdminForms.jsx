@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { deleteAdminForm, FORM_FIELD_TYPES, formSlug, isChoiceField, listAdminForms, listFormResponses, newFormField, readAdminForm, saveAdminForm, validateFormDraft } from "../../lib/dynamicForms";
+import {
+  deleteAdminForm,
+  FILE_UPLOAD_MODES,
+  FORM_FIELD_TYPES,
+  formatFileSize,
+  formSlug,
+  getFileUploadMode,
+  getSignedFormFileUrl,
+  isChoiceField,
+  isFileAnswer,
+  isFileField,
+  listAdminForms,
+  listFormResponses,
+  newFormField,
+  readAdminForm,
+  saveAdminForm,
+  validateFormDraft,
+} from "../../lib/dynamicForms";
 import { supabase } from "../../lib/supabaseClient";
 import { AdminConfirmDialog, AdminToast } from "./AdminActionFeedback";
 import { useAdminToast } from "./useAdminToast";
@@ -8,15 +25,52 @@ import "./AdminForms.css";
 const emptyForm = () => ({ title: "", slug: "", description: "", status: "draft", submit_button_label: "Submit response", success_message: "Your response has been submitted." });
 const publicUrl = (slug) => `${window.location.origin}/forms/${slug}`;
 
+function FileResponseValue({ value }) {
+  const [signedUrl, setSignedUrl] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getSignedFormFileUrl(supabase, value.path)
+      .then((url) => { if (active) setSignedUrl(url); })
+      .catch((err) => { if (active) setError(err.message); });
+    return () => { active = false; };
+  }, [value.path]);
+
+  const isImage = String(value.type || "").startsWith("image/");
+
+  return (
+    <div className="admin-form-file-answer">
+      {isImage && signedUrl && (
+        <a href={signedUrl} target="_blank" rel="noreferrer" className="admin-form-file-thumb">
+          <img src={signedUrl} alt={value.name} />
+        </a>
+      )}
+      <div className="admin-form-file-meta">
+        <strong>{value.name}</strong>
+        <span>{formatFileSize(value.size)}</span>
+        {signedUrl ? (
+          <a href={signedUrl} target="_blank" rel="noreferrer">Open / Download ↗</a>
+        ) : error ? (
+          <em className="admin-form-file-error">{error}</em>
+        ) : (
+          <em>Preparing link…</em>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function FieldEditor({ field, index, count, onChange, onMove, onRemove }) {
   const patch = (values) => onChange(index, { ...field, ...values });
   return <article className="admin-form-field-card">
     <div className="admin-form-field-order"><span>{index + 1}</span><div><button type="button" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label="Move question up">↑</button><button type="button" onClick={() => onMove(index, 1)} disabled={index === count - 1} aria-label="Move question down">↓</button></div></div>
     <div className="admin-form-field-main">
       <label>Question<input className="form-text-input" value={field.label} maxLength="200" onChange={(event) => patch({ label: event.target.value })} /></label>
-      <label>Field type<select className="form-select-input" value={field.field_type} onChange={(event) => { const type = event.target.value; patch({ field_type: type, options: isChoiceField(type) ? (field.options?.length ? field.options : ["Option 1"]) : [] }); }}>{FORM_FIELD_TYPES.map((type) => <option key={type.id} value={type.id}>{type.label}</option>)}</select></label>
-      <label className="admin-form-wide">Help text <span>(optional)</span><input className="form-text-input" value={field.description || ""} maxLength="1000" onChange={(event) => patch({ description: event.target.value })} placeholder="Give respondents extra context" /></label>
-      {!isChoiceField(field.field_type) && <label className="admin-form-wide">Placeholder <span>(optional)</span><input className="form-text-input" value={field.placeholder || ""} maxLength="300" onChange={(event) => patch({ placeholder: event.target.value })} /></label>}
+      <label>Field type<select className="form-select-input" value={field.field_type} onChange={(event) => { const type = event.target.value; patch({ field_type: type, options: isChoiceField(type) ? (field.options?.length ? field.options : ["Option 1"]) : isFileField(type) ? ["any"] : [] }); }}>{FORM_FIELD_TYPES.map((type) => <option key={type.id} value={type.id}>{type.label}</option>)}</select></label>
+      <label className="admin-form-wide">Help text <span>(optional)</span><input className="form-text-input" value={field.description || ""} maxLength="1000" onChange={(event) => patch({ description: event.target.value })} placeholder={isFileField(field.field_type) ? "e.g. Upload your CV or a clear photo" : "Give respondents extra context"} /></label>
+      {!isChoiceField(field.field_type) && !isFileField(field.field_type) && <label className="admin-form-wide">Placeholder <span>(optional)</span><input className="form-text-input" value={field.placeholder || ""} maxLength="300" onChange={(event) => patch({ placeholder: event.target.value })} /></label>}
+      {isFileField(field.field_type) && <label className="admin-form-wide">Accepted files <span>(max 10 MB)</span><select className="form-select-input" value={getFileUploadMode(field).id} onChange={(event) => patch({ options: [event.target.value] })}>{Object.values(FILE_UPLOAD_MODES).map((mode) => <option key={mode.id} value={mode.id}>{mode.label}</option>)}</select></label>}
       {isChoiceField(field.field_type) && <div className="admin-form-options admin-form-wide"><span>Options</span>{(field.options || []).map((option, optionIndex) => <div key={optionIndex}><input className="form-text-input" value={option} maxLength="200" aria-label={`Option ${optionIndex + 1}`} onChange={(event) => patch({ options: field.options.map((item, itemIndex) => itemIndex === optionIndex ? event.target.value : item) })} /><button type="button" onClick={() => patch({ options: field.options.filter((_, itemIndex) => itemIndex !== optionIndex) })} disabled={field.options.length === 1} aria-label={`Remove option ${optionIndex + 1}`}>×</button></div>)}<button type="button" className="admin-form-add-option" onClick={() => patch({ options: [...field.options, `Option ${field.options.length + 1}`] })}>+ Add option</button></div>}
       <label className="admin-form-required"><input type="checkbox" checked={field.required} onChange={(event) => patch({ required: event.target.checked })} />Required</label>
     </div>
@@ -58,7 +112,7 @@ function Responses({ form, fields, responses, loading, onBack }) {
   const labelFor = (id) => fields.find((field) => field.id === id)?.label || "Removed question";
   const valueText = (value) => Array.isArray(value) ? value.join(", ") : String(value || "—");
   return <div className="admin-tab-content admin-forms-page"><div className="admin-view-header"><div><h1 className="admin-page-title">{form.title}</h1><p className="admin-page-desc">{responses.length} saved response{responses.length === 1 ? "" : "s"}</p></div><button type="button" className="btn-secondary" onClick={onBack}>← Back to forms</button></div>
-    {loading ? <div className="admin-panel admin-empty-state">Loading responses…</div> : !responses.length ? <div className="admin-panel admin-empty-state">No responses yet. Publish and share this form to start collecting answers.</div> : <div className="admin-form-response-list">{responses.map((response, index) => <article className="admin-panel admin-form-response" key={response.id}><header><strong>Response {responses.length - index}</strong><time dateTime={response.submitted_at}>{new Date(response.submitted_at).toLocaleString()}</time></header><dl>{Object.entries(response.answers || {}).map(([fieldId, value]) => <div key={fieldId}><dt>{labelFor(fieldId)}</dt><dd>{valueText(value)}</dd></div>)}</dl></article>)}</div>}
+    {loading ? <div className="admin-panel admin-empty-state">Loading responses…</div> : !responses.length ? <div className="admin-panel admin-empty-state">No responses yet. Publish and share this form to start collecting answers.</div> : <div className="admin-form-response-list">{responses.map((response, index) => <article className="admin-panel admin-form-response" key={response.id}><header><strong>Response {responses.length - index}</strong><time dateTime={response.submitted_at}>{new Date(response.submitted_at).toLocaleString()}</time></header><dl>{Object.entries(response.answers || {}).map(([fieldId, value]) => <div key={fieldId}><dt>{labelFor(fieldId)}</dt><dd>{isFileAnswer(value) ? <FileResponseValue value={value} /> : valueText(value)}</dd></div>)}</dl></article>)}</div>}
   </div>;
 }
 

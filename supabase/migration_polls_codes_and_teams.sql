@@ -135,7 +135,7 @@ BEGIN
       RETURN jsonb_build_object(
         'status', 'not_found',
         'message', CASE WHEN has_codes
-          THEN 'Please enter your exact voting code (e.g. Hajar_RAI_63861).'
+          THEN 'Please enter your exact voting code (e.g. Name_RAI_12345).'
           ELSE 'Please enter both your first and last name.'
         END
       );

@@ -385,7 +385,7 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
                   rows="8"
                   value={allowedVotersText}
                   onChange={(event) => setAllowedVotersText(event.target.value)}
-                  placeholder={"Hajar_RAI_63861 — Lachhab Hajar | control intelligent\nHind_RAI_94989 — Taifi Hind | DarCheck\n..."}
+                  placeholder={"Name_RAI_12345 — First Last | Project Name\nOther_RAI_67890 — First Last | Other Project\n..."}
                 />
                 <p className="admin-poll-voters-hint">
                   Codes match strictly (case-insensitive) so a typo can never match another person&apos;s code. When a project name is listed after <code>|</code>, that project is automatically hidden from that voter and blocked on the server. Once a code or name votes, it cannot be used again.

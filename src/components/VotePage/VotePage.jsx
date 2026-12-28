@@ -322,7 +322,7 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                         maxLength="160"
                         value={nameInput}
                         disabled={checkingName}
-                        placeholder="e.g. Hajar_RAI_63861"
+                        placeholder="e.g. Name_RAI_12345"
                         aria-invalid={Boolean(nameError)}
                         aria-describedby={nameError ? "vote-voter-name-error" : undefined}
                         onChange={(event) => {

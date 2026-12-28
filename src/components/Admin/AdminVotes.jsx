@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   computePollResults,
   deleteAdminPoll,
+  formatVoterLines,
   listAdminPolls,
   listPollVotes,
   newPollOption,
   parseVoterListText,
   pollSlug,
   RAITHON_PRESENCE_VOTERS,
+  RAITHON_PROJECTS,
   readAdminPoll,
   saveAdminPoll,
   updateAdminPollStatus,
@@ -144,7 +146,7 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
   const [poll, setPoll] = useState(initial.poll);
   const [options, setOptions] = useState(initial.options);
   const [allowedVotersText, setAllowedVotersText] = useState(
-    (initial.allowedVoters || []).map((v) => v.full_name).join("\n"),
+    formatVoterLines(initial.allowedVoters),
   );
   const [uploadingIndex, setUploadingIndex] = useState(null);
   const [error, setError] = useState("");
@@ -200,6 +202,26 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
     setPoll((current) => ({ ...current, restrict_voters: true }));
     setAllowedVotersText(RAITHON_PRESENCE_VOTERS.join("\n"));
     showToast?.(`Loaded ${RAITHON_PRESENCE_VOTERS.length} RAITHON voters.`);
+  };
+
+  const loadRaithonProjectsAndCodes = () => {
+    setPoll((current) => ({ ...current, restrict_voters: true }));
+    setOptions((current) => {
+      const existingByLabel = new Map(
+        current
+          .filter((opt) => String(opt.label || "").trim())
+          .map((opt) => [opt.label.trim().toLowerCase(), opt]),
+      );
+      return RAITHON_PROJECTS.map((project) => {
+        const existing = existingByLabel.get(project.name.toLowerCase());
+        return existing ? { ...existing, label: project.name } : newPollOption(project.name);
+      });
+    });
+    const lines = RAITHON_PROJECTS.flatMap((project) => (
+      project.members.map((member) => `${member.code} — ${member.name} | ${project.name}`)
+    ));
+    setAllowedVotersText(lines.join("\n"));
+    showToast?.(`Loaded ${RAITHON_PROJECTS.length} projects and ${lines.length} team codes.`);
   };
 
   const save = async (event) => {
@@ -338,19 +360,24 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
                   onChange={(event) => setPoll((current) => ({ ...current, restrict_voters: event.target.checked }))}
                 />
                 <span>
-                  <strong>Restrict to allowed voters list</strong>
-                  <small>Voters must enter their name; each person can vote only once (flexible matching).</small>
+                  <strong>Restrict to allowed voters (codes or names)</strong>
+                  <small>Each code/name can vote once. Add &quot;| Project Name&quot; to hide their own team&apos;s project.</small>
                 </span>
               </label>
-              <button type="button" className="btn-secondary" onClick={loadRaithonList}>
-                + Load RAITHON list ({RAITHON_PRESENCE_VOTERS.length})
-              </button>
+              <div className="admin-poll-preset-btns">
+                <button type="button" className="btn-secondary" onClick={loadRaithonProjectsAndCodes}>
+                  + Load RAITHON projects &amp; codes ({RAITHON_PROJECTS.length} / 45)
+                </button>
+                <button type="button" className="btn-secondary" onClick={loadRaithonList}>
+                  + Names only ({RAITHON_PRESENCE_VOTERS.length})
+                </button>
+              </div>
             </div>
 
             {poll.restrict_voters && (
               <div className="admin-poll-voters-body">
                 <div className="admin-poll-voters-meta">
-                  <span>One full name per line (numbering like &quot;11. &quot; is removed automatically).</span>
+                  <span>Format: <code>CODE — Name | Project</code> or <code>CODE | Project</code> or plain <code>Name</code></span>
                   <strong>{parsedVoterCount} voter{parsedVoterCount === 1 ? "" : "s"}</strong>
                 </div>
                 <textarea
@@ -358,10 +385,10 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
                   rows="8"
                   value={allowedVotersText}
                   onChange={(event) => setAllowedVotersText(event.target.value)}
-                  placeholder={"Hamza boudali\nRoumaysae Messaoudi\n..."}
+                  placeholder={"Hajar_RAI_63861 — Lachhab Hajar | control intelligent\nHind_RAI_94989 — Taifi Hind | DarCheck\n..."}
                 />
                 <p className="admin-poll-voters-hint">
-                  Matches names regardless of capitalization, accents, spaces, word order (e.g. &quot;Boudali Hamza&quot;), compound prefixes (El / Ben / Abou / Ait / Fatima Ezzahra), or minor typos. Once someone votes, their name cannot vote again on any device.
+                  Codes match strictly (case-insensitive) so a typo can never match another person&apos;s code. When a project name is listed after <code>|</code>, that project is automatically hidden from that voter and blocked on the server. Once a code or name votes, it cannot be used again.
                 </p>
               </div>
             )}
@@ -532,7 +559,10 @@ function PollResultsView({
               <summary>Not voted yet ({remainingVoters.length})</summary>
               <ul>
                 {remainingVoters.map((voter) => (
-                  <li key={voter.id}>{voter.full_name}</li>
+                  <li key={voter.id}>
+                    {voter.display_name ? `${voter.display_name} (${voter.full_name})` : voter.full_name}
+                    {voter.team_name ? <small className="admin-poll-voter-team"> · {voter.team_name}</small> : null}
+                  </li>
                 ))}
               </ul>
             </details>

@@ -96,14 +96,22 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
   }, [slug]);
 
   const options = useMemo(() => poll?.poll_options || [], [poll]);
-  const hasAnyImage = useMemo(() => options.some((option) => Boolean(option.image_url)), [options]);
+  const excludedSet = useMemo(
+    () => new Set((verifiedVoter?.excludedOptionIds || []).map(String)),
+    [verifiedVoter],
+  );
+  const visibleOptions = useMemo(
+    () => (excludedSet.size ? options.filter((opt) => !excludedSet.has(String(opt.id))) : options),
+    [options, excludedSet],
+  );
+  const hasAnyImage = useMemo(() => visibleOptions.some((option) => Boolean(option.image_url)), [visibleOptions]);
 
   const handleCheckName = async (event) => {
     event.preventDefault();
     if (checkingName || !poll?.restrict_voters) return;
     const trimmed = nameInput.trim();
     if (!trimmed) {
-      setNameError("Please enter your full name.");
+      setNameError("Please enter your voting code or full name.");
       return;
     }
     setCheckingName(true);
@@ -115,19 +123,23 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
         setVerifiedVoter({
           rawInput: trimmed,
           matchedName: result.matched_name || trimmed,
+          teamName: result.team_name || "",
+          excludedOptionIds: Array.isArray(result.excluded_option_ids) ? result.excluded_option_ids.map(String) : [],
+          isCode: result.is_code === true,
         });
         setSelectedIds([]);
         setSelectionError("");
       } else if (result?.status === "already_voted") {
         setNameError(
-          result.matched_name
-            ? `${result.matched_name} has already voted in this poll.`
-            : "You have already voted in this poll.",
+          result.message
+            || (result.matched_name
+              ? `${result.matched_name} has already voted in this poll.`
+              : "You have already voted in this poll."),
         );
       } else if (result?.status === "closed") {
         setPoll((current) => (current ? { ...current, status: "closed" } : current));
       } else {
-        setNameError(result?.message || "Your name was not found on the allowed voters list.");
+        setNameError(result?.message || "Your code or name was not found on the allowed voters list.");
       }
     } catch (error) {
       setLoadError(error.message);
@@ -261,9 +273,9 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
 
                 <div className="reg-season" role="status">
                   <span className={`reg-status-dot ${isClosed ? "is-closed" : "is-open"}`} />
-                  {alreadyVoted ? "Vote recorded" : isClosed ? "Voting closed" : needsNameCheck ? "Name verification" : "Voting open"}
+                  {alreadyVoted ? "Vote recorded" : isClosed ? "Voting closed" : needsNameCheck ? "Voter verification" : "Voting open"}
                   <span className="reg-season-year">
-                    {options.length} {options.length === 1 ? "choice" : "choices"}
+                    {visibleOptions.length} {visibleOptions.length === 1 ? "choice" : "choices"}
                   </span>
                 </div>
 
@@ -298,19 +310,19 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                 ) : needsNameCheck ? (
                   <form className="reg-form vote-verify-form" onSubmit={handleCheckName} noValidate aria-busy={checkingName}>
                     <p className="reg-form-hint">
-                      Only people on the attendance list can vote (one vote each). Enter your full name to continue.
+                      Enter your personal voting code (or full name) to continue. Each person can vote once, and your own team&apos;s project will be hidden automatically.
                     </p>
                     <div className="reg-field reg-field-wide">
-                      <label htmlFor="vote-voter-name">Your full name</label>
+                      <label htmlFor="vote-voter-name">Your voting code</label>
                       <input
                         id="vote-voter-name"
                         type="text"
                         autoFocus
-                        autoComplete="name"
+                        autoComplete="off"
                         maxLength="160"
                         value={nameInput}
                         disabled={checkingName}
-                        placeholder="e.g. Hamza Boudali"
+                        placeholder="e.g. Hajar_RAI_63861"
                         aria-invalid={Boolean(nameError)}
                         aria-describedby={nameError ? "vote-voter-name-error" : undefined}
                         onChange={(event) => {
@@ -325,7 +337,7 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                       )}
                     </div>
                     <button className="reg-submit" type="submit" disabled={checkingName}>
-                      <span>{checkingName ? "Checking name…" : "Verify & continue"}</span>
+                      <span>{checkingName ? "Checking…" : "Verify & continue"}</span>
                       <span aria-hidden="true">↗</span>
                     </button>
                     {loadError && <p className="reg-notice reg-submit-error" role="alert">{loadError}</p>}
@@ -334,9 +346,16 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                   <form className="reg-form dynamic-public-form" onSubmit={handleSubmit} noValidate aria-busy={submitting}>
                     {verifiedVoter && (
                       <div className="vote-verified-banner">
-                        <span>Voting as <strong>{verifiedVoter.matchedName}</strong></span>
+                        <span>
+                          Voting as <strong>{verifiedVoter.matchedName}</strong>
+                          {verifiedVoter.teamName && (
+                            <small className="vote-excluded-note">
+                              Your team&apos;s project ({verifiedVoter.teamName}) is hidden.
+                            </small>
+                          )}
+                        </span>
                         <button type="button" onClick={resetToNameCheck} disabled={submitting}>
-                          Change name
+                          Change
                         </button>
                       </div>
                     )}
@@ -346,7 +365,7 @@ export default function VotePage({ slug, onBack, onOpenAdmin, onNavigateRegister
                     <fieldset disabled={submitting} className="vote-options-fieldset">
                       <legend className="reg-sr-only">{poll.title} choices</legend>
                       <div className={`dynamic-choice-list vote-choice-list ${hasAnyImage ? "has-images" : ""}`}>
-                        {options.map((option) => {
+                        {visibleOptions.map((option) => {
                           const checked = selectedIds.includes(option.id);
                           return (
                             <label

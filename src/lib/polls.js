@@ -46,6 +46,129 @@ export const RAITHON_PRESENCE_VOTERS = [
   "Ziyad Marjami",
 ];
 
+export const RAITHON_PROJECTS = [
+  {
+    name: "control intelligent",
+    members: [
+      { code: "Hajar_RAI_63861", name: "Lachhab Hajar" },
+      { code: "Aya_RAI_59654", name: "Brahmi Aya" },
+      { code: "Sara_RAI_77836", name: "Sara Aboumouslim" },
+      { code: "Rim_RAI_90921", name: "Rim Bannour" },
+      { code: "Jihane_RAI_21863", name: "Bachiri Jihane" },
+    ],
+  },
+  {
+    name: "DarCheck",
+    members: [
+      { code: "Hind_RAI_94989", name: "Taifi Hind" },
+      { code: "Marwa_RAI_74098", name: "Marwa Saat" },
+      { code: "Ikram_RAI_75622", name: "Ikram Iklane" },
+    ],
+  },
+  {
+    name: "Nova",
+    members: [
+      { code: "Hiba_RAI_73281", name: "Leknizi Hiba" },
+      { code: "Oussama_RAI_64492", name: "Nkairi Oussama" },
+      { code: "Said_RAI_28225", name: "Elhassani Said" },
+      { code: "Igor_RAI_28985", name: "Adjeoudei Igor Aba" },
+    ],
+  },
+  {
+    name: "Robotsourde",
+    members: [
+      { code: "Meryem_RAI_42573", name: "Meryem Elkhbizi" },
+      { code: "Nouha_RAI_39378", name: "Nouha Ennaime" },
+      { code: "Nezha_RAI_65613", name: "Nezha Labihi" },
+      { code: "Aya_RAI_38392", name: "Aya Abousalama" },
+    ],
+  },
+  {
+    name: "OmniSeek",
+    members: [
+      { code: "Ayoub_RAI_16099", name: "Ayoub Edouiry" },
+      { code: "Adam_RAI_92080", name: "Adam Kamal" },
+      { code: "Youness_RAI_14083", name: "Youness Ennems" },
+      { code: "Mohamed_RAI_44971", name: "Mohamed Kamal Elghazouani" },
+    ],
+  },
+  {
+    name: "Nobti",
+    members: [
+      { code: "Abdellah_RAI_98653", name: "Abdellah Haskal" },
+      { code: "Ziyad_RAI_58593", name: "Ziyad Marjami" },
+      { code: "Mohemed_RAI_41538", name: "Mohemed Amin Yassin" },
+      { code: "Yassine_RAI_81328", name: "Yassine Belkhit" },
+    ],
+  },
+  {
+    name: "RESCUE-AI",
+    members: [
+      { code: "Ismahane_RAI_26815", name: "Qtayb Ismahane" },
+      { code: "Wiame_RAI_13870", name: "Wiame Badre" },
+      { code: "Israa_RAI_26701", name: "Israa Belaktib" },
+      { code: "Salma_RAI_87635", name: "Arhrib Salma" },
+    ],
+  },
+  {
+    name: "SMARTBUS",
+    members: [
+      { code: "Hajar_RAI_38097", name: "Hajar Merouare" },
+      { code: "Oumaima_RAI_41192", name: "Oumaima Driouch" },
+      { code: "Khadija_RAI_31773", name: "Ben Brahim Khadija" },
+      { code: "Fatima_RAI_53949", name: "Fatima Ezzahra Kasmi" },
+    ],
+  },
+  {
+    name: "IMMERSIA",
+    members: [
+      { code: "Fatima_RAI_13446", name: "Fatima Ezzahra Lamghari" },
+      { code: "Halima_RAI_67422", name: "Halima Rafy" },
+      { code: "Khadija_RAI_96459", name: "Khadija Rakit" },
+    ],
+  },
+  {
+    name: "Ai prof",
+    members: [
+      { code: "Ikram_RAI_94485", name: "Ikram Labtar" },
+      { code: "Abdellah_RAI_30454", name: "Abdellah Aboumazi" },
+      { code: "Reda_RAI_20162", name: "Grich Reda" },
+      { code: "Yasser_RAI_30314", name: "Yasser Elhafidi" },
+    ],
+  },
+  {
+    name: "Blind's eye",
+    members: [
+      { code: "Khadija_RAI_14962", name: "Khadija Ben Dioues" },
+      { code: "Fatimaezzahra_RAI_90804", name: "Fatimaezzahra Moustarhfir" },
+      { code: "Nouhaila_RAI_27011", name: "Nouhaila Bounoukhal" },
+    ],
+  },
+  {
+    name: "AfaQ",
+    members: [
+      { code: "Ikram_RAI_82715", name: "Ikram Ait Elarabi" },
+      { code: "Mounia_RAI_29032", name: "Mounia Elkasimi" },
+      { code: "Najwa_RAI_22366", name: "Najwa Labrouqi" },
+    ],
+  },
+];
+
+export function formatVoterLines(allowedVoters) {
+  return (allowedVoters || [])
+    .map((voter) => {
+      if (typeof voter === "string") return voter;
+      const code = String(voter?.full_name || "").trim();
+      const display = String(voter?.display_name || "").trim();
+      const team = String(voter?.team_name || "").trim();
+      if (!code) return "";
+      const head = display ? `${code} — ${display}` : code;
+      return team ? `${head} | ${team}` : head;
+    })
+    .filter(Boolean)
+    .join("\n");
+}
+
 export function pollSlug(value) {
   return String(value || "")
     .normalize("NFD")
@@ -66,22 +189,31 @@ export function newPollOption(label = "", image_url = "") {
 
 export function parseVoterListText(text) {
   const seen = new Set();
-  const names = [];
+  const entries = [];
   String(text || "")
     .split(/\r?\n/)
     .forEach((rawLine) => {
       // Strip common list prefixes like "11. ", "11) ", "- ", "* "
       const cleaned = rawLine
         .replace(/^\s*(?:\d+\s*[.)\-:]\s*|[-*•]\s*)/, "")
-        .replace(/\s+/g, " ")
         .trim();
       if (cleaned.length < 2) return;
-      const key = cleaned.toLowerCase();
+
+      // Support: "CODE — Full Name | Project Name" or "CODE | Project Name" or plain "Full Name"
+      const [leftRaw, ...teamParts] = cleaned.split("|");
+      const team_name = teamParts.join("|").replace(/\s+/g, " ").trim();
+      const left = String(leftRaw || "").trim();
+      const dashParts = left.split(/\s+[—–]\s+/);
+      const full_name = String(dashParts[0] || "").replace(/\s+/g, " ").trim();
+      const display_name = dashParts.slice(1).join(" — ").replace(/\s+/g, " ").trim();
+
+      if (full_name.length < 2) return;
+      const key = full_name.toLowerCase().replace(/\s+/g, "");
       if (seen.has(key)) return;
       seen.add(key);
-      names.push(cleaned);
+      entries.push({ full_name, display_name, team_name });
     });
-  return names;
+  return entries;
 }
 
 export function validatePollOptionImageUrl(url) {
@@ -119,9 +251,20 @@ export function validatePollDraft(poll, options, allowedVotersText = "") {
     };
   });
 
-  const allowed_voters = parseVoterListText(allowedVotersText);
+  const optionIdByLabel = new Map(
+    normalizedOptions.map((opt) => [opt.label.toLowerCase(), opt.id]),
+  );
+
+  const allowed_voters = parseVoterListText(allowedVotersText).map((entry) => {
+    const matchedOptId = entry.team_name ? optionIdByLabel.get(entry.team_name.toLowerCase()) : null;
+    return {
+      ...entry,
+      excluded_option_ids: matchedOptId ? [matchedOptId] : [],
+    };
+  });
+
   if (restrict_voters && allowed_voters.length === 0) {
-    throw new Error("Add at least one allowed voter name (or turn off voter restriction).");
+    throw new Error("Add at least one allowed voter code or name (or turn off voter restriction).");
   }
 
   return {
@@ -216,6 +359,14 @@ const readCount = (value) => (Array.isArray(value) ? Number(value[0]?.count || 0
 const missingMigrationError = (error) => {
   const msg = String(error?.message || "");
   if (
+    msg.includes("display_name")
+    || msg.includes("team_name")
+    || msg.includes("excluded_option_ids")
+    || msg.includes("poll_code_key")
+  ) {
+    return new Error("Run supabase/migration_polls_codes_and_teams.sql in Supabase SQL Editor first.");
+  }
+  if (
     error?.code === "PGRST202"
     || error?.code === "42P01"
     || error?.code === "42703"
@@ -247,7 +398,7 @@ export async function readAdminPoll(client, pollId) {
   const [pollResult, optionsResult, votersResult] = await Promise.all([
     client.from("polls").select("*").eq("id", pollId).single(),
     client.from("poll_options").select("*").eq("poll_id", pollId).order("position"),
-    client.from("poll_allowed_voters").select("id,full_name,created_at").eq("poll_id", pollId).order("full_name"),
+    client.from("poll_allowed_voters").select("id,full_name,display_name,team_name,excluded_option_ids,created_at").eq("poll_id", pollId).order("team_name").order("full_name"),
   ]);
   if (pollResult.error) throw missingMigrationError(pollResult.error);
   if (optionsResult.error) throw missingMigrationError(optionsResult.error);
@@ -324,7 +475,7 @@ export async function readPublicPoll(client, slug) {
 
 export async function checkPollVoter(client, slug, name) {
   const trimmed = String(name || "").trim();
-  if (!trimmed) throw new Error("Enter your full name first.");
+  if (!trimmed) throw new Error("Enter your voting code or full name first.");
   const { data, error } = await client.rpc("check_poll_voter", {
     p_slug: slug,
     p_name: trimmed,

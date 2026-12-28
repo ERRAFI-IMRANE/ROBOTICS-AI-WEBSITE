@@ -59,6 +59,8 @@
   color: #096346;
   font-size: 13px;
 }
+.vote-verified-banner > span { display: grid; gap: 2px; min-width: 0; }
+.vote-excluded-note { color: #0f766e; font-size: 12px; }
 .vote-verified-banner button {
   padding: 4px 10px;
   color: #096346;

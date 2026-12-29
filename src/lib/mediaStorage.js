@@ -1,6 +1,6 @@
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_FOLDERS = new Set(["EVENTS", "AVATARS", "PHOTOS"]);
+const ALLOWED_FOLDERS = new Set(["EVENTS", "AVATARS", "PHOTOS", "POLLS"]);
 
 async function accessToken(client) {
   const { data, error } = await client.auth.getSession();

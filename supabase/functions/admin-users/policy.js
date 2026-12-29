@@ -1,4 +1,4 @@
-export const permissionIds = ["overview", "team", "events", "registrations", "forms", "absence", "social_media", "club_wear", "users"];
+export const permissionIds = ["overview", "team", "events", "registrations", "forms", "absence", "social_media", "club_wear", "votes", "certificates", "users"];
 export const adminUsersPolicyVersion = 2;
 
 export function isRootAdmin(user) {

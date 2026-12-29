@@ -10,6 +10,8 @@ export const ADMIN_PERMISSION_OPTIONS = [
   { id: "absence", label: "Absence", description: "Create attendance sessions, record presence, and manage warnings." },
   { id: "social_media", label: "Social Media", description: "View connected Instagram and TikTok analytics." },
   { id: "club_wear", label: "Club wear", description: "Issue and return Team hoodies and T-shirts." },
+  { id: "votes", label: "Votes", description: "Manage polls and results." },
+  { id: "certificates", label: "Certificates", description: "Issue signed certificates and manage eligibility." },
   { id: "users", label: "Admin users", description: "View admin accounts. Only the root admin can create, edit, or delete them." },
 ];
 

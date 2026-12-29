@@ -1,0 +1,13 @@
+.cert-admin fieldset{border:0;padding:0;margin:16px 0;min-width:0}
+.cert-admin .cert-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:white;border-bottom:1px solid #dce3ee;padding:14px;font-size:14px}
+.cert-row strong,.cert-row a{flex:1 1 180px;overflow-wrap:anywhere}
+.cert-row small{display:block;color:#526078}
+.cert-row input{flex:1 1 215px;min-width:0;max-width:100%;padding:11px;background:white;color:#152038;border:1px solid #ccd6e5}
+.cert-admin fieldset>p{font-size:13px;padding:16px 0}
+.cert-row button[aria-pressed=true],.cert-export :is(a,button){background:#1d4ed8;color:white}
+.cert-export{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.cert-export img{width:100%;height:auto}
+.cert-export :is(a,button){padding:12px;border:0;font:600 14px system-ui;text-decoration:none;cursor:pointer}
+.cert-preview{margin:auto;width:min(92vw,960px);max-height:90dvh;background:white;padding:18px;border:0}
+.cert-preview::backdrop{background:#101828aa}
+@media(max-width:640px){.cert-row input,.cert-row strong{flex-basis:100%;font-size:16px}}

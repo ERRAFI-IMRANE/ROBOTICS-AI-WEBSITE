@@ -187,7 +187,7 @@ function PollEditor({ initial, busy, onClose, onSave, showToast }) {
     setUploadingIndex(index);
     setError("");
     try {
-      const uploaded = await uploadMedia(supabase, file, "PHOTOS");
+      const uploaded = await uploadMedia(supabase, file, "POLLS");
       if (!uploaded?.url) throw new Error("Upload succeeded but returned no image URL.");
       updateOption(index, { image_url: uploaded.url });
       showToast?.("Choice image uploaded.");

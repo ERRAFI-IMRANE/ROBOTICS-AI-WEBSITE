@@ -4,6 +4,7 @@ const FOLDER_PERMISSIONS = Object.freeze({
   EVENTS: "events",
   AVATARS: "team",
   PHOTOS: "team",
+  POLLS: "votes",
 });
 
 function getSupabaseConfig() {

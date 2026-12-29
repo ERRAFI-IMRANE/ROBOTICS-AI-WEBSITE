@@ -17,6 +17,7 @@ import SiteLoader from "./components/common/SiteLoader";
 import AdminDashboard from "./components/Admin/AdminDashboard";
 import RegistrationPage from "./components/RegistrationPage/RegistrationPage";
 import DynamicFormPage from "./components/DynamicFormPage/DynamicFormPage";
+import { CertificatePage } from "./components/Certificates";
 import VotePage from "./components/VotePage/VotePage";
 import TrueFalseGamePage from "./components/TrueFalseGame/TrueFalseGamePage";
 import { gameHostPath, getGameRoute } from "./lib/trueFalseGame";
@@ -32,6 +33,7 @@ export default function App() {
     const game = getGameRoute(window.location.pathname);
     if (game) return game.view;
     const formMatch = window.location.pathname.match(/^\/forms\/([a-z0-9-]+)\/?$/i);
+    if (/^\/certifs\/raithon\/?$/i.test(window.location.pathname)) return "cert";
     if (formMatch) return "form";
     const voteMatch = window.location.pathname.match(/^\/votes\/([a-z0-9-]+)\/?$/i);
     if (voteMatch) return "vote";
@@ -111,7 +113,7 @@ export default function App() {
   const navigateTo = (view) => {
     // A query route must not override the next hash route or the return-home action.
     const url = new URL(window.location.href);
-    if (url.pathname.startsWith("/forms/") || url.pathname.startsWith("/votes/") || getGameRoute(url.pathname)) url.pathname = "/";
+    if (currentView === "cert" || url.pathname.startsWith("/forms/") || url.pathname.startsWith("/votes/") || getGameRoute(url.pathname)) url.pathname = "/";
     url.searchParams.delete("view");
     url.hash = view === "home" ? "" : view;
     window.history.pushState(null, "", url.pathname + url.search + url.hash);
@@ -146,6 +148,8 @@ export default function App() {
 
       if (game) {
         setCurrentView(game.view);
+      } else if (/^\/certifs\/raithon\/?$/i.test(window.location.pathname)) {
+        setCurrentView("cert");
       } else if (formMatch) {
         setFormSlug(formMatch[1].toLowerCase());
         setCurrentView("form");
@@ -357,6 +361,7 @@ export default function App() {
         />
       )}
 
+      {currentView === "cert" && <CertificatePage onBack={() => navigateTo("home")} onOpenAdmin={() => navigateTo("admin")} onNavigateRegister={() => navigateTo("register")} />}
       {currentView === "vote" && (
         <VotePage
           slug={voteSlug}

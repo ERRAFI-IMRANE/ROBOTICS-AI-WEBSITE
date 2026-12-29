@@ -8,6 +8,7 @@ import tikTokCallback from './api/tiktok/callback.js'
 import tikTokConnect from './api/tiktok/connect.js'
 import tikTokDashboard from './api/tiktok/dashboard.js'
 import tikTokDisconnect from './api/tiktok/disconnect.js'
+import certificates from './api/certificates.js'
 import attendanceActions from './api/attendance/actions.js'
 import acceptanceNotification from './api/registrations/notify.js'
 
@@ -27,6 +28,7 @@ function localStorageApi() {
           '/api/tiktok/connect': tikTokConnect,
           '/api/tiktok/dashboard': tikTokDashboard,
           '/api/tiktok/disconnect': tikTokDisconnect,
+          '/api/certificates': certificates,
           '/api/attendance/actions': attendanceActions,
           '/api/registrations/notify': acceptanceNotification,
         }
@@ -83,6 +85,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins: [albumManifestPlugin(), react(), localStorageApi()],
+    server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/*.local.sql'] } },
     build: {
       chunkSizeWarningLimit: 1000,
       rollupOptions: {
